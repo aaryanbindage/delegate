@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "delegate"
+version = "0.1.0"
+description = "Queue heavy tasks from any device onto your most powerful machine"
+requires-python = ">=3.8"
+dependencies = []
+
+[project.scripts]
+delegate = "delegate.cli:main"
+
+[tool.setuptools]
+packages = ["delegate"]
+
+[tool.setuptools.package-data]
+delegate = ["dashboard.html"]

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>delegate</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e6e8ee; --dim:#8a92a6;
+          --accent:#7aa2ff; --ok:#4ade80; --bad:#f87171; --run:#22d3ee; --wait:#facc15; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f6f7fb; --panel:#fff; --line:#e3e6ee; --text:#151821; --dim:#667085;
+            --accent:#3b5bdb; --ok:#16a34a; --bad:#dc2626; --run:#0891b2; --wait:#b45309; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 28px 0 10px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .sub { color: var(--dim); margin: 0 0 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  input, select, button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  button { background: var(--accent); color: #fff; border: 0; cursor: pointer; font-weight: 600; }
+  button.ghost { background: transparent; color: var(--dim); border: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; } .row > input.grow { flex: 1 1 220px; min-width: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 500; } tr.job { cursor: pointer; } tr.job:hover td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  td code { word-break: break-all; }
+  .st { font-weight: 600; } .succeeded{color:var(--ok)} .failed,.timeout,.error{color:var(--bad)} .running{color:var(--run)} .queued{color:var(--wait)} .cancelled{color:var(--dim)}
+  .hide-sm { } @media (max-width: 640px) { .hide-sm { display: none; } }
+  pre#log { background: #0b0d11; color: #d6dae3; padding: 12px; border-radius: 8px; max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 10px 0 0; }
+  dialog { width: min(900px, calc(100vw - 32px)); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  .err { color: var(--bad); margin-top: 8px; min-height: 1em; }
+  .star { color: var(--wait); }
+</style>
+</head>
+<body>
+<main>
+  <h1>delegate</h1>
+  <p class="sub" id="who">Heavy jobs from any device, run on your most powerful machine.</p>
+
+  <div class="card" id="login" hidden>
+    <div class="row">
+      <input class="grow" id="tok" type="password" placeholder="Server token (printed by `delegate serve`)">
+      <button onclick="saveTok()">Connect</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+  </div>
+
+  <div id="app" hidden>
+    <h2>Queue a command</h2>
+    <div class="card">
+      <div class="row">
+        <select id="proj" aria-label="project"></select>
+        <input class="grow" id="cmd" placeholder="e.g. npm test   (runs in the project's last-synced workspace)">
+        <button onclick="submitJob()">Queue</button>
+      </div>
+      <div class="err" id="subErr"></div>
+    </div>
+
+    <h2>Jobs</h2>
+    <div class="card" style="padding:4px 10px">
+      <table><thead><tr><th>ID</th><th>Status</th><th>Command</th><th class="hide-sm">Project</th><th class="hide-sm">From</th><th>Time</th></tr></thead>
+      <tbody id="jobs"></tbody></table>
+    </div>
+
+    <h2>Machines</h2>
+    <div class="card" style="padding:4px 10px">
+      <table><thead><tr><th>Device</th><th class="hide-sm">CPU</th><th>Cores</th><th>RAM</th><th>Multi-core score</th></tr></thead>
+      <tbody id="machines"></tbody></table>
+    </div>
+    <p style="margin-top:20px"><button class="ghost" onclick="logout()">Forget token</button></p>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <strong id="dlgTitle"></strong>
+    <span class="row"><button class="ghost" id="cancelBtn">Cancel job</button><button class="ghost" onclick="closeLog()">Close</button></span>
+  </div>
+  <pre id="log"></pre>
+</dialog>
+
+<script>
+let TOKEN = null; try { TOKEN = localStorage.getItem('delegate-token'); } catch (e) {}
+let openJob = null, logOff = 0, logTimer = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stripAnsi = s => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Authorization': 'Bearer ' + TOKEN, ...(opts.headers || {}) } });
+  if (r.status === 401) { showLogin('That token was rejected.'); throw new Error('auth'); }
+  return r;
+}
+function showLogin(msg) { $('login').hidden = false; $('app').hidden = true; $('loginErr').textContent = msg || ''; }
+function saveTok() { TOKEN = $('tok').value.trim(); try { localStorage.setItem('delegate-token', TOKEN); } catch (e) {} start(); }
+function logout() { try { localStorage.removeItem('delegate-token'); } catch (e) {} TOKEN = null; showLogin(); }
+
+function dur(j) { if (!j.started) return '–'; const s = (j.finished || Date.now()/1000) - j.started; return s < 60 ? s.toFixed(1)+'s' : Math.floor(s/60)+'m '+Math.round(s%60)+'s'; }
+
+async function refresh() {
+  try {
+    const jobs = await (await api('/api/jobs?limit=40')).json();
+    $('jobs').innerHTML = jobs.length ? jobs.map(j => `<tr class="job" onclick="openLog('${esc(j.id)}')">
+      <td><code>${esc(j.id)}</code></td><td class="st ${esc(j.status)}">${esc(j.status)}</td>
+      <td><code>${esc(j.label || j.cmd)}</code></td><td class="hide-sm">${esc(j.project)}</td>
+      <td class="hide-sm">${esc(j.device)}</td><td>${dur(j)}</td></tr>`).join('')
+      : '<tr><td colspan="6" style="color:var(--dim)">Nothing queued yet. Try <code>delegate run -- npm test</code> from any device.</td></tr>';
+    const ms = await (await api('/api/machines')).json();
+    $('machines').innerHTML = ms.map(m => `<tr><td>${m.is_server ? '<span class="star">★</span> ' : ''}${esc(m.name)}</td>
+      <td class="hide-sm">${esc(m.cpu || '?')}</td><td>${esc(m.cores || '?')}</td><td>${m.ram_gb ? esc(m.ram_gb)+' GB' : '?'}</td>
+      <td>${esc(m.multi_score || '?')}</td></tr>`).join('');
+    const projs = await (await api('/api/projects')).json();
+    const sel = $('proj'), cur = sel.value;
+    sel.innerHTML = (projs.length ? projs : ['default']).map(p => `<option>${esc(p)}</option>`).join('');
+    if (cur && projs.includes(cur)) sel.value = cur;
+  } catch (e) { if (e.message !== 'auth') $('who').textContent = 'Lost connection to the server, retrying…'; }
+}
+
+async function submitJob() {
+  const cmd = $('cmd').value.trim(); if (!cmd) return;
+  const r = await api('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cmd, project: $('proj').value, device: 'browser' }) });
+  const d = await r.json();
+  if (!r.ok) { $('subErr').textContent = d.error; return; }
+  $('subErr').textContent = ''; $('cmd').value = ''; refresh(); openLog(d.id);
+}
+
+async function openLog(id) {
+  openJob = id; logOff = 0; $('log').textContent = ''; $('dlgTitle').textContent = 'Job ' + id;
+  $('cancelBtn').onclick = async () => { await api(`/api/jobs/${id}/cancel`, { method: 'POST' }); refresh(); };
+  $('dlg').showModal(); pollLog();
+}
+async function pollLog() {
+  clearTimeout(logTimer); if (!openJob) return;
+  const id = openJob, r = await api(`/api/jobs/${id}/log?offset=${logOff}`);
+  if (id !== openJob) return;
+  const text = await r.text(); logOff = +r.headers.get('X-Next-Offset');
+  const st = r.headers.get('X-Job-Status'), pre = $('log');
+  const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  if (text) pre.textContent += stripAnsi(text);
+  if (atBottom) pre.scrollTop = pre.scrollHeight;
+  $('dlgTitle').textContent = `Job ${id} — ${st}`;
+  $('cancelBtn').hidden = !['queued', 'running'].includes(st);
+  if (['queued', 'running'].includes(st) || text) logTimer = setTimeout(pollLog, 700);
+}
+function closeLog() { openJob = null; clearTimeout(logTimer); $('dlg').close(); }
+$('dlg').addEventListener('close', () => { openJob = null; });
+$('cmd').addEventListener('keydown', e => { if (e.key === 'Enter') submitJob(); });
+
+async function start() {
+  if (!TOKEN) return showLogin();
+  try { const r = await api('/api/jobs?limit=1'); if (!r.ok) return; } catch (e) { return; }
+  const h = await (await fetch('/api/health')).json();
+  $('who').textContent = `Connected to ${h.server}. Heavy jobs from any device run here.`;
+  $('login').hidden = true; $('app').hidden = false; refresh();
+}
+setInterval(() => { if (TOKEN && !$('app').hidden) refresh(); }, 3000);
+start();
+</script>
+</body>
+</html>
