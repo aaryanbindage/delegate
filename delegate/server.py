@@ -475,6 +475,8 @@ def serve(host="0.0.0.0", port=7979, slots=1, skip_bench=False, tailscale_only=F
         for a in lan_addresses():
             if a not in ts_addrs:
                 print(f"    delegate connect http://{a}:{port} {token}")
+    if not ts_addrs:
+        print("  (tip: run `delegate setup` to add Tailscale so devices can reach this from anywhere)")
     dash = (ts_addrs if tailscale_only else (ts_addrs or lan_addresses())) or ["localhost"]
     print(f"\nDashboard (any browser, incl. phone): http://{dash[0]}:{port}/")
     if tailscale_only:

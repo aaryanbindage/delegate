@@ -84,7 +84,10 @@ def cmd_serve(a):
 
 def cmd_connect(a):
     cfg = client_config()
-    url = a.url
+    url, token = a.url, a.token
+    if token is None:  # `delegate connect <token>` == `delegate connect auto <token>`
+        url, token = "auto", url
+    a.token = token
     if url == "auto":
         url = _discover_one(a.port)
     cfg.update({"server": url.rstrip("/"), "token": a.token})
@@ -104,7 +107,7 @@ def _discover_one(port):
     from . import tailscale
     found = tailscale.discover(port)
     if found is None:
-        die("Tailscale isn't installed or isn't running on this device; pass the server URL instead.")
+        die("Tailscale isn't installed or isn't running here. Run `delegate setup`, or pass the server URL.")
     if not found:
         die(f"no delegate server answered on port {port} anywhere on your tailnet. "
             "Is `delegate serve` running?")
@@ -115,11 +118,46 @@ def _discover_one(port):
     return found[0]["url"]
 
 
+def cmd_setup(a):
+    from . import bench, tailscale
+    print(c("delegate setup", "1"))
+    print("\n1) Tailscale lets your devices reach each other from anywhere.")
+    ts_ok = a.no_tailscale is False and tailscale.ensure(ask=not a.yes)
+    me = tailscale.self_node() if ts_ok else None
+    print(f"   {'connected as ' + (me['dns'] or me['ip']) if me else 'skipped: LAN only'}")
+
+    role = a.role
+    if not role:
+        print("\n2) Is this your most powerful machine (it runs the jobs), or a device that sends jobs?")
+        found = tailscale.discover() if ts_ok else None
+        if found:
+            print(f"   A server already exists on your tailnet: {found[0]['server']} ({found[0]['url']})")
+        default = "device" if found else "server"
+        ans = input(f"   server/device [{default}]: ").strip().lower() if sys.stdin.isatty() else ""
+        role = "server" if (ans or default).startswith("s") else "device"
+
+    if role == "server":
+        print("\n3) Starting the server. Leave this running (or set it up as a login item / service).")
+        from .server import serve
+        serve(port=a.port, slots=a.slots, tailscale_only=ts_ok and not a.lan)
+        return
+    token = a.token or (input("\n3) Paste the token printed by `delegate serve` on the server: ").strip()
+                        if sys.stdin.isatty() else None)
+    if not token:
+        die("a token is required for a device; rerun with --token")
+    ns = argparse.Namespace(url=a.url or ("auto" if ts_ok else None), token=token, name=None,
+                            port=a.port, no_bench=False)
+    if not ns.url:
+        die("Tailscale isn't set up; pass --url http://<server>:7979")
+    cmd_connect(ns)
+    print(c("\nAll set. Try: delegate run -- echo hello from the big machine", "32"))
+
+
 def cmd_discover(a):
     from . import tailscale
     found = tailscale.discover(a.port)
     if found is None:
-        die("Tailscale isn't installed or isn't running on this device.")
+        die("Tailscale isn't installed or isn't running on this device. Run `delegate setup`.")
     me = tailscale.self_node()
     print(f"this device on the tailnet: {me['dns'] or me['ip']}")
     if not found:
@@ -310,6 +348,17 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    s = sub.add_parser("setup", help="guided setup: installs Tailscale, then makes this a server or device")
+    s.add_argument("--role", choices=["server", "device"])
+    s.add_argument("--token", help="server token (device role)")
+    s.add_argument("--url", help="server URL instead of Tailscale discovery (device role)")
+    s.add_argument("--port", type=int, default=7979)
+    s.add_argument("--slots", type=int, default=1)
+    s.add_argument("--lan", action="store_true", help="server: also listen on the LAN, not just Tailscale")
+    s.add_argument("--no-tailscale", action="store_true")
+    s.add_argument("-y", "--yes", action="store_true", help="don't ask before installing Tailscale")
+    s.set_defaults(fn=cmd_setup)
+
     s = sub.add_parser("serve", help="run the queue + worker (on your most powerful machine)")
     s.add_argument("--host", default="0.0.0.0")
     s.add_argument("--port", type=int, default=7979)
@@ -321,7 +370,7 @@ def main(argv=None):
 
     s = sub.add_parser("connect", help="point this device at the server")
     s.add_argument("url", help="server URL, or 'auto' to find it on your Tailscale network")
-    s.add_argument("token")
+    s.add_argument("token", nargs="?")
     s.add_argument("--name", help="device name (default: hostname)")
     s.add_argument("--port", type=int, default=7979, help="port to look for with 'auto'")
     s.add_argument("--no-bench", action="store_true")

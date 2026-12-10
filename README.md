@@ -14,15 +14,21 @@ queued job 3fa91c
 
 Your current folder goes to the big machine, the command runs there, and the output streams back. The exit code matches the remote one, so `delegate run -- make test && git push` works.
 
-## Setup
+## Install
 
-Python 3.8+ only. There are no dependencies.
+Run this on every device (macOS or Linux):
 
 ```bash
-pip install ./delegate          # or: pipx install ./delegate
+curl -fsSL https://raw.githubusercontent.com/aaryanbindage/delegate/main/install.sh | sh
 ```
 
-**1. Pick the most powerful machine.** Run `delegate bench` on each device, or connect them all and run `delegate machines` to see a ranking:
+It installs Delegate, then installs **Tailscale** if it's missing and signs you in. It then asks whether this machine is your **server** (the powerful one) or a **device**. Devices find the server on your tailnet by themselves; you only paste the token once.
+
+On Windows, or for a manual install: `pip install git+https://github.com/aaryanbindage/delegate.git` and then `delegate setup`. You need Python 3.8+, and Delegate has no other dependencies.
+
+## Choosing the server
+
+**1. Pick the most powerful machine.** Run `delegate bench` on each device, or connect them all and run `delegate machines` to see a ranking (the numbers below are an example):
 
 ```
   DEVICE           CPU                          CORES     RAM  1-CORE    MULTI  GPU
@@ -51,25 +57,21 @@ Ctrl-C while following only **detaches**. The job keeps running, so you can clos
 
 **Phones and tablets:** open `http://<server>:7979/` and paste the token. The dashboard shows the queue, live logs and your machines, and you can queue a command against any project already synced.
 
-## Tailscale (use it from anywhere)
+## Tailscale (built in)
 
-If your devices are on [Tailscale](https://tailscale.com), Delegate works from anywhere without opening any ports:
+`delegate setup` installs Tailscale and signs you in: Homebrew on macOS (or the download page if Homebrew isn't installed), the official install script on Linux, and winget on Windows. After that:
 
 ```bash
-# on the powerful machine: listen ONLY on the tailnet (not your LAN, not the internet)
-delegate serve --tailscale
-
-# on any other device on your tailnet: finds the server by itself
-delegate connect auto <token>
-
-# list every delegate server on your tailnet
-delegate discover
+delegate serve --tailscale    # server: listen ONLY on your tailnet (setup does this by default)
+delegate connect <token>      # device: finds the server on your tailnet by itself
+delegate discover             # list every delegate server on your tailnet
 ```
 
-- `serve` always prints a Tailscale connect line (MagicDNS name and `100.x` IP) when Tailscale is running. `--tailscale` also limits listening to the Tailscale interface.
-- `connect auto` reads `tailscale status --json`, checks every online peer and finds the server. The connection is saved under its MagicDNS name, so it keeps working if the IP changes.
+- Nothing is exposed to your LAN or the internet, and it works from anywhere your devices have internet access.
+- Devices save the server's MagicDNS name, not its IP, so the connection survives IP changes.
 - Phone: install the Tailscale app, then open `http://<machine>.<tailnet>.ts.net:7979/`.
-- The `tailscale` CLI is found on `PATH` or inside `/Applications/Tailscale.app` on macOS. Set `DELEGATE_TAILSCALE=/path/to/tailscale` to override.
+- Without Tailscale (`setup --no-tailscale`, or `serve` with no flag), Delegate also works on a plain LAN.
+- The `tailscale` CLI is found on `PATH` or in `/Applications/Tailscale.app`. Set `DELEGATE_TAILSCALE` to override.
 
 ## How it works
 

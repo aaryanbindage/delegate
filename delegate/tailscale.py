@@ -12,7 +12,7 @@ MAC_APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 def cli_path():
     override = os.environ.get("DELEGATE_TAILSCALE")
     if override:
-        return override
+        return override if os.path.exists(override) else None
     found = shutil.which("tailscale")
     if found:
         return found
@@ -99,3 +99,80 @@ def discover(port=7979, timeout=1.5, include_self=True):
                 found.append({"url": f"http://{addr}:{port}", "ip_url": hit[0],
                               "server": hit[1], "host": node["host"]})
     return found
+
+
+# ---------- install / login ----------
+
+DOWNLOAD_PAGE = "https://tailscale.com/download"
+
+
+def _yes(prompt, default=True):
+    import sys
+    if not sys.stdin.isatty():
+        return False  # never install things unattended unless -y was given
+    ans = input(f"{prompt} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+    return default if not ans else ans.startswith("y")
+
+
+def _sh(cmd):
+    print("  $ " + (cmd if isinstance(cmd, str) else " ".join(cmd)), flush=True)
+    try:
+        return subprocess.run(cmd, shell=isinstance(cmd, str)).returncode == 0
+    except OSError as e:
+        print(f"  failed: {e}")
+        return False
+
+
+def install():
+    """Install Tailscale with the platform's normal installer. Returns True if a CLI is now present."""
+    import platform
+    system = platform.system()
+    if system == "Darwin":
+        if shutil.which("brew"):
+            _sh(["brew", "install", "--cask", "tailscale-app"]) or _sh(["brew", "install", "--cask", "tailscale"])
+        if not cli_path():
+            print(f"Install the Tailscale app from {DOWNLOAD_PAGE}/mac (or the Mac App Store), then rerun.")
+            _sh(["open", f"{DOWNLOAD_PAGE}/mac"])
+            return False
+        _sh(["open", "-a", "Tailscale"])  # starts the system extension/daemon
+    elif system == "Linux":
+        _sh("curl -fsSL https://tailscale.com/install.sh | sh")
+    elif system == "Windows":
+        if shutil.which("winget"):
+            _sh(["winget", "install", "--id", "Tailscale.Tailscale", "-e",
+                 "--accept-source-agreements", "--accept-package-agreements"])
+        if not cli_path() and os.path.exists(r"C:\Program Files\Tailscale\tailscale.exe"):
+            os.environ["DELEGATE_TAILSCALE"] = r"C:\Program Files\Tailscale\tailscale.exe"
+    else:
+        print(f"Don't know how to install Tailscale on {system}; see {DOWNLOAD_PAGE}")
+    return cli_path() is not None
+
+
+def login():
+    """Bring Tailscale up; prints a login URL the first time."""
+    import platform
+    exe = cli_path()
+    cmd = [exe, "up"]
+    if platform.system() == "Linux" and os.geteuid() != 0 and shutil.which("sudo"):
+        cmd = ["sudo"] + cmd
+    _sh(cmd)
+    return status() is not None
+
+
+def ensure(ask=True):
+    """Make sure Tailscale is installed and connected. Returns True when it's ready."""
+    if status():
+        return True
+    if not cli_path():
+        print("Tailscale isn't installed. Delegate uses it so your devices can reach the "
+              "server from anywhere, without opening ports.")
+        if ask and not _yes("Install Tailscale now?"):
+            return False
+        if not install():
+            return False
+        if status():
+            return True
+    print("Tailscale is installed but not connected.")
+    if ask and not _yes("Log in to Tailscale now?"):
+        return False
+    return login()
