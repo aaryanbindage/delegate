@@ -1,16 +1,14 @@
 """delegate — send heavy tasks from any device to the queue on your most powerful machine."""
 import argparse
-import base64
 import json
 import os
 import sys
 import tempfile
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from . import __version__
+from .client import Client, DelegateError, submit
 from .config import client_config, save_client_config
 
 FINAL = {"succeeded", "failed", "cancelled", "timeout", "error"}
@@ -25,37 +23,6 @@ def c(text, code):
 def die(msg, code=2):
     print(f"delegate: {msg}", file=sys.stderr)
     sys.exit(code)
-
-
-class Client:
-    def __init__(self, cfg=None):
-        self.cfg = cfg or client_config()
-        if not self.cfg.get("server") or not self.cfg.get("token"):
-            die("not connected. Run `delegate serve` on your strongest machine, then "
-                "`delegate connect <url> <token>` here.")
-        self.base = self.cfg["server"].rstrip("/")
-
-    def req(self, method, path, body=None, headers=None, raw=False, timeout=30):
-        h = {"Authorization": f"Bearer {self.cfg['token']}"}
-        h.update(headers or {})
-        if isinstance(body, (dict, list)):
-            body = json.dumps(body).encode()
-            h["Content-Type"] = "application/json"
-        r = urllib.request.Request(self.base + path, data=body, method=method, headers=h)
-        try:
-            resp = urllib.request.urlopen(r, timeout=timeout)
-        except urllib.error.HTTPError as e:
-            try:
-                msg = json.loads(e.read()).get("error")
-            except Exception:
-                msg = e.reason
-            die(f"server said {e.code}: {msg}")
-        except (urllib.error.URLError, OSError) as e:
-            die(f"can't reach {self.base}: {getattr(e, 'reason', e)}")
-        if raw:
-            return resp
-        with resp:
-            return json.loads(resp.read() or b"null")
 
 
 def fmt_age(ts):
@@ -230,20 +197,8 @@ def cmd_run(a):
             "priority": a.priority, "timeout": a.timeout, "env": env,
             "artifacts": a.artifact or [], "fresh": a.fresh, "label": a.label}
 
-    if a.no_upload:
-        res = cl.req("POST", "/api/jobs", meta)
-    else:
-        from .bundle import make_bundle
-        with tempfile.TemporaryDirectory() as td:
-            tar = Path(td) / "bundle.tar.gz"
-            files = make_bundle(root, tar)
-            size = tar.stat().st_size
-            print(c(f"packed {len(files)} files ({size / 1024:.0f} KB) from {root}", "90"), flush=True)
-            hdr = base64.urlsafe_b64encode(json.dumps(meta).encode()).decode()
-            with open(tar, "rb") as f:
-                res = cl.req("POST", "/api/jobs", body=f, timeout=600, headers={
-                    "X-Delegate-Job": hdr, "Content-Type": "application/gzip",
-                    "Content-Length": str(size)})
+    res = submit(cl, root, meta, upload=not a.no_upload,
+                 progress=lambda m: print(c(m, "90"), flush=True))
     jid = res["id"]
     pos = res.get("position")
     print(c(f"queued job {jid}" + (f" (position {pos} in queue)" if pos and pos > 1 else ""), "1"),
@@ -427,7 +382,10 @@ def main(argv=None):
     s.set_defaults(fn=cmd_pull)
 
     a = p.parse_args(argv)
-    a.fn(a)
+    try:
+        a.fn(a)
+    except DelegateError as e:
+        die(str(e))
 
 
 if __name__ == "__main__":

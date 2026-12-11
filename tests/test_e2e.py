@@ -167,7 +167,7 @@ class TailscaleE2E(unittest.TestCase):
         finally:
             srv.terminate()
             out = srv.communicate(timeout=5)[0]
-        self.assertIn("delegate connect auto", out)
+        self.assertIn(f"delegate connect {token}", out)
         self.assertIn("Tailscale interface only", out)
 
 

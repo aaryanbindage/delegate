@@ -1,6 +1,5 @@
 """Machine specs + a quick CPU benchmark, used to pick the most powerful machine."""
 import hashlib
-import multiprocessing as mp
 import os
 import platform
 import shutil
@@ -70,24 +69,35 @@ def gpus():
     return []
 
 
-def _spin(seconds):
+_BLOCK = b"\x5a" * (1024 * 1024)  # >2 KiB so hashlib releases the GIL and threads scale across cores
+
+
+def _spin(seconds, out, idx):
     end = time.perf_counter() + seconds
-    h = hashlib.sha256(b"delegate")
+    h = hashlib.sha256()
     n = 0
     while time.perf_counter() < end:
-        for _ in range(2000):
-            h.update(b"x" * 64)
-        n += 2000
-    return n
+        for _ in range(2):
+            h.update(_BLOCK)
+        n += 2
+    out[idx] = n
+
+
+def _measure(threads, seconds):
+    import threading
+    out = [0] * threads
+    ts = [threading.Thread(target=_spin, args=(seconds, out, i)) for i in range(threads)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    return sum(out) * len(_BLOCK) / seconds / 1e6  # MB/s hashed
 
 
 def score(seconds=1.5):
-    """Returns (single_core, multi_core) scores in thousands of hash updates/sec."""
-    single = _spin(seconds) / seconds / 1000
-    cores = os.cpu_count() or 1
-    ctx = mp.get_context("spawn")
-    with ctx.Pool(cores) as pool:
-        multi = sum(pool.map(_spin, [seconds] * cores)) / seconds / 1000
+    """(single_core, multi_core) SHA-256 throughput in MB/s. Threads only: safe inside packaged apps."""
+    single = _measure(1, seconds)
+    multi = _measure(os.cpu_count() or 1, seconds)
     return round(single), round(multi)
 
 

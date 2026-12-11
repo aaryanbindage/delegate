@@ -176,3 +176,54 @@ def ensure(ask=True):
     if ask and not _yes("Log in to Tailscale now?"):
         return False
     return login()
+
+
+def install_for_gui():
+    """Non-interactive install path for the desktop app. Returns a dict the UI can show."""
+    import platform
+    import webbrowser
+    system = platform.system()
+    if system == "Darwin":
+        if shutil.which("brew") and (_sh(["brew", "install", "--cask", "tailscale-app"])
+                                     or _sh(["brew", "install", "--cask", "tailscale"])):
+            _sh(["open", "-a", "Tailscale"])
+            return {"ok": True, "message": "Tailscale installed. Log in using the Tailscale icon in the menu bar."}
+        webbrowser.open(f"{DOWNLOAD_PAGE}/mac")
+        return {"ok": False, "message": "Opened the Tailscale download page. Install it, log in, then come back."}
+    if system == "Windows":
+        if shutil.which("winget") and _sh(["winget", "install", "--id", "Tailscale.Tailscale", "-e",
+                                           "--accept-source-agreements", "--accept-package-agreements"]):
+            return {"ok": True, "message": "Tailscale installed. Log in from the Tailscale icon in the system tray."}
+        webbrowser.open(f"{DOWNLOAD_PAGE}/windows")
+        return {"ok": False, "message": "Opened the Tailscale download page. Install it, log in, then come back."}
+    if system == "Linux":
+        return {"ok": False, "command": "curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up",
+                "message": "Installing Tailscale on Linux needs your password. Run this in a terminal:"}
+    webbrowser.open(DOWNLOAD_PAGE)
+    return {"ok": False, "message": "Opened the Tailscale download page."}
+
+
+def open_app():
+    """Bring up Tailscale's own UI so the user can log in."""
+    import platform
+    system = platform.system()
+    if system == "Darwin":
+        return _sh(["open", "-a", "Tailscale"])
+    if system == "Windows":
+        exe = r"C:\Program Files\Tailscale\tailscale-ipn.exe"
+        if os.path.exists(exe):
+            subprocess.Popen([exe])
+            return True
+    exe = cli_path()
+    if exe:
+        try:
+            out = subprocess.run([exe, "up", "--timeout=2s"], capture_output=True, text=True, timeout=10)
+            import re
+            import webbrowser
+            m = re.search(r"https://login\.tailscale\.com/\S+", out.stdout + out.stderr)
+            if m:
+                webbrowser.open(m.group(0))
+                return True
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return False

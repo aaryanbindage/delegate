@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegate</title>
+<style>
+  :root {
+    --bg: #0f1115; --side: #13161c; --panel: #181c23; --panel2: #1e232c; --line: #272d38;
+    --text: #e7e9ee; --dim: #8b93a5; --faint: #5d6576;
+    --accent: #7c9cff; --accent-ink: #0b1020; --ok: #4ade80; --bad: #f87171; --run: #38bdf8; --wait: #fbbf24;
+    --log-bg: #0a0c10; --log-text: #d4d8e1; --radius: 12px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f6f9; --side: #eceef3; --panel: #ffffff; --panel2: #f3f4f8; --line: #dfe2ea;
+      --text: #141821; --dim: #5d6578; --faint: #8f97a8;
+      --accent: #3d5afe; --accent-ink: #ffffff; --ok: #15803d; --bad: #dc2626; --run: #0369a1; --wait: #a16207;
+      --log-bg: #11141a; --log-text: #d4d8e1;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Ubuntu, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace; font-size: 12.5px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.01em; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  h3 { font-size: 12px; margin: 22px 0 8px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  p { margin: 0 0 10px; }
+  .dim { color: var(--dim); } .faint { color: var(--faint); }
+  .hidden { display: none !important; }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: var(--accent); color: var(--accent-ink); padding: 8px 14px; border-radius: 9px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .btn:hover { filter: brightness(1.08); } .btn:disabled { opacity: .5; cursor: default; filter: none; }
+  .btn.ghost { background: transparent; color: var(--text); border-color: var(--line); font-weight: 500; }
+  .btn.ghost:hover { background: var(--panel2); }
+  .btn.danger { background: transparent; color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+  .btn.sm { padding: 5px 10px; font-size: 13px; }
+  input[type=text], input[type=password], input:not([type]), select { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; outline: none; min-width: 0; }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  label.check { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; margin: 8px 0; }
+  label.check input { margin-top: 3px; accent-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1 1 auto; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .err { color: var(--bad); min-height: 1.2em; margin-top: 8px; font-size: 13px; }
+  .ok { color: var(--ok); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+  .dot.off { background: var(--bad); }
+  .dot.mid { background: var(--wait); }
+
+  /* ---------- onboarding ---------- */
+  #onboard { max-width: 860px; margin: 0 auto; padding: 48px 24px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+  .logo { width: 40px; height: 40px; border-radius: 11px; background: linear-gradient(135deg, var(--accent), #a78bfa); display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 20px; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 14px; margin-bottom: 22px; }
+  .num { width: 30px; height: 30px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; color: var(--dim); }
+  .num.done { background: var(--ok); color: #04210f; border-color: transparent; }
+  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .roles { grid-template-columns: 1fr; } }
+  .role h2 { display: flex; align-items: center; gap: 8px; }
+  .role .ico { font-size: 20px; }
+  .cmdbox { display: flex; gap: 8px; align-items: center; background: var(--log-bg); color: var(--log-text); padding: 8px 10px; border-radius: 8px; margin-top: 8px; overflow-x: auto; }
+  .cmdbox code { white-space: nowrap; }
+
+  /* ---------- shell ---------- */
+  #shell { display: grid; grid-template-columns: 210px 1fr; height: 100vh; }
+  nav { background: var(--side); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+  nav .brand { margin: 0 6px 20px; } nav .logo { width: 30px; height: 30px; font-size: 15px; border-radius: 8px; }
+  nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--dim); text-decoration: none; cursor: pointer; font-weight: 500; }
+  nav a:hover { background: var(--panel2); color: var(--text); }
+  nav a.active { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  nav a .count { margin-left: auto; font-size: 11px; background: var(--accent); color: var(--accent-ink); border-radius: 99px; padding: 0 7px; font-weight: 700; }
+  nav .foot { margin-top: auto; padding: 10px; font-size: 12px; color: var(--dim); display: grid; gap: 6px; }
+  nav .foot div { display: flex; gap: 7px; align-items: center; min-width: 0; }
+  nav .foot span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  main { overflow: auto; padding: 26px 30px 40px; }
+  @media (max-width: 720px) {
+    #shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    nav { flex-direction: row; padding: 8px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    nav .brand, nav .foot { display: none; }
+    main { padding: 18px 16px 40px; }
+  }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+
+  /* run */
+  .field { display: grid; gap: 6px; margin-bottom: 14px; }
+  .field > span { font-weight: 600; font-size: 13px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--panel2); padding: 3px 10px; border-radius: 99px; font-size: 12px; cursor: pointer; color: var(--dim); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+  .bigcmd { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; padding: 11px 13px !important; }
+  details summary { cursor: pointer; color: var(--dim); margin: 4px 0 10px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* queue */
+  #queueWrap { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 980px) { #queueWrap { grid-template-columns: 1fr; } }
+  .jobs { display: grid; gap: 6px; max-height: calc(100vh - 150px); overflow: auto; padding-right: 2px; }
+  .job { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: grid; gap: 3px; }
+  .job:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .job.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .job .top { display: flex; gap: 8px; align-items: center; }
+  .job .cmd { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job .meta { font-size: 12px; color: var(--faint); display: flex; gap: 10px; flex-wrap: wrap; }
+  .st { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .succeeded { color: var(--ok); } .failed, .timeout, .error { color: var(--bad); } .running { color: var(--run); } .queued { color: var(--wait); } .cancelled { color: var(--faint); }
+  .detail { position: sticky; top: 0; }
+  pre.log { background: var(--log-bg); color: var(--log-text); margin: 12px 0 0; padding: 14px; border-radius: 10px; height: calc(100vh - 260px); min-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.5; }
+  .empty { text-align: center; color: var(--dim); padding: 50px 20px; }
+
+  /* machines */
+  .machines { display: grid; gap: 10px; }
+  .machine { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; }
+  .bar { grid-column: 1 / -1; height: 8px; background: var(--panel2); border-radius: 99px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #a78bfa); border-radius: 99px; }
+  .machine .score { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .star { color: var(--wait); }
+  .note { background: color-mix(in srgb, var(--wait) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--wait) 35%, var(--line)); padding: 10px 14px; border-radius: 10px; margin-top: 12px; }
+  .note.good { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+
+  /* settings */
+  .set { display: grid; gap: 14px; max-width: 760px; }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px; align-items: center; }
+  .kv > :nth-child(odd) { color: var(--dim); }
+  .secret { display: flex; gap: 8px; align-items: center; }
+  .secret code { background: var(--panel2); border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 9px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- =================== ONBOARDING =================== -->
+<div id="onboard" class="hidden">
+  <div class="brand"><div class="logo">D</div><div><h1>Welcome to Delegate</h1><div class="dim">Send heavy work like test suites and builds to your most powerful machine, from any device.</div></div></div>
+
+  <div class="step">
+    <div class="num" id="tsNum">1</div>
+    <div class="card">
+      <h2>Connect your devices with Tailscale</h2>
+      <p class="dim">Tailscale is a private network between your own devices. Delegate uses it so your machines can reach each other from anywhere, without opening any ports.</p>
+      <div id="tsBox"></div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">2</div>
+    <div>
+      <div class="roles">
+        <div class="card role">
+          <h2><span class="ico">⚡</span>This is my most powerful machine</h2>
+          <p class="dim">This machine runs the jobs. Your other devices send work here.</p>
+          <label class="check"><input type="checkbox" id="obTsOnly" checked><span>Only reachable over Tailscale<br><span class="faint">Not visible on your local network or the internet</span></span></label>
+          <label class="check"><input type="checkbox" id="obBg" checked><span>Keep running in the background<br><span class="faint">Starts at login, works when this window is closed</span></span></label>
+          <button class="btn" onclick="becomeServer()">Make this the server</button>
+          <div class="err" id="srvErr"></div>
+        </div>
+        <div class="card role">
+          <h2><span class="ico">📤</span>Send jobs from this device</h2>
+          <p class="dim">Paste the token shown in Delegate on your server machine.</p>
+          <div class="field"><input id="obToken" type="password" placeholder="Server token"></div>
+          <details><summary>Server address (only needed without Tailscale)</summary>
+            <div class="field"><input id="obUrl" placeholder="e.g. 192.168.1.20 or desktop.tail1234.ts.net"></div>
+          </details>
+          <button class="btn" onclick="becomeDevice()" id="devBtn">Connect</button>
+          <div class="err" id="devErr"></div>
+        </div>
+      </div>
+      <p class="faint" style="margin-top:14px">Not sure which machine is strongest? Install Delegate on each one and check the <b>Machines</b> tab, which benchmarks and ranks every device.</p>
+    </div>
+  </div>
+</div>
+
+<!-- =================== APP =================== -->
+<div id="shell" class="hidden">
+  <nav>
+    <div class="brand"><div class="logo">D</div><b>Delegate</b></div>
+    <a data-view="run">▶&nbsp; Run</a>
+    <a data-view="queue">☰&nbsp; Queue <span class="count hidden" id="activeCount"></span></a>
+    <a data-view="machines">▦&nbsp; Machines</a>
+    <a data-view="settings">⚙&nbsp; Settings</a>
+    <div class="foot">
+      <div><span class="dot" id="srvDot"></span><span class="t" id="srvLabel">…</span></div>
+      <div><span class="dot" id="tsDot"></span><span class="t" id="tsLabel">…</span></div>
+    </div>
+  </nav>
+  <main>
+    <!-- RUN -->
+    <section data-view="run">
+      <div class="head"><div><h1>Run on <span id="runTarget">your server</span></h1><div class="dim">Your project folder is sent to the server, the command runs there, and the output streams back here.</div></div></div>
+      <div class="card" style="max-width:820px">
+        <div class="field">
+          <span>Project folder</span>
+          <div class="row"><input class="grow" id="folder" placeholder="/path/to/project"><button class="btn ghost" onclick="chooseFolder()">Choose…</button></div>
+          <div class="chips" id="recent"></div>
+        </div>
+        <div class="field">
+          <span>Command</span>
+          <input class="bigcmd" id="cmd" placeholder="npm test" autocomplete="off" spellcheck="false">
+          <div class="chips" id="suggest"></div>
+        </div>
+        <details>
+          <summary>Options</summary>
+          <div class="grid2">
+            <div class="field"><span>Workspace name</span><input id="optProject" placeholder="defaults to folder name"></div>
+            <div class="field"><span>Bring back files (globs, comma-separated)</span><input id="optArtifacts" placeholder="coverage/**, dist/*.zip"></div>
+            <div class="field"><span>Priority</span><select id="optPriority"><option value="0">Normal</option><option value="5">High: jump the queue</option><option value="-5">Low</option></select></div>
+            <div>
+              <label class="check"><input type="checkbox" id="optFresh"><span>Fresh workspace<br><span class="faint">Wipe installed dependencies on the server first</span></span></label>
+              <label class="check"><input type="checkbox" id="optNoUpload"><span>Don't re-send files<br><span class="faint">Rerun in the server's existing copy</span></span></label>
+            </div>
+          </div>
+        </details>
+        <div class="row"><button class="btn" id="runBtn" onclick="runJob()">▶ Run on server</button><span class="dim" id="runMsg"></span></div>
+        <div class="err" id="runErr"></div>
+      </div>
+    </section>
+
+    <!-- QUEUE -->
+    <section data-view="queue" class="hidden">
+      <div class="head"><div><h1>Queue</h1><div class="dim">Jobs from all your devices, newest first.</div></div></div>
+      <div id="queueWrap">
+        <div class="jobs" id="jobs"></div>
+        <div class="detail card" id="detail">
+          <div class="empty">Select a job to see its output.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MACHINES -->
+    <section data-view="machines" class="hidden">
+      <div class="head"><div><h1>Machines</h1><div class="dim">Every device benchmarks itself when it connects. Higher is faster.</div></div>
+        <button class="btn ghost" id="benchBtn" onclick="rebench()">Benchmark this device</button></div>
+      <div class="machines" id="machines"></div>
+      <div id="machNote"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section data-view="settings" class="hidden">
+      <div class="head"><div><h1>Settings</h1></div></div>
+      <div class="set">
+        <div class="card" id="serverCard">
+          <h2>⚡ This machine is the server</h2>
+          <p class="dim">To add a device, install Delegate on it and paste this token. With Tailscale, that's all it needs.</p>
+          <div class="secret"><code id="tokenView">••••••••••••••••</code><button class="btn ghost sm" onclick="toggleToken()" id="revealBtn">Show</button><button class="btn sm" onclick="copyText(S.token)">Copy token</button></div>
+          <h3>Or from a terminal</h3>
+          <div id="connectCmds"></div>
+          <h3>Running</h3>
+          <label class="check"><input type="checkbox" id="setBg" onchange="setBackground(this.checked)"><span>Keep the server running in the background and start it at login<br><span class="faint">Otherwise jobs only run while this window is open</span></span></label>
+          <div class="err" id="bgErr"></div>
+        </div>
+        <div class="card" id="deviceCard">
+          <h2>📤 This device sends jobs</h2>
+          <div class="kv"><span>Server</span><span class="mono" id="devServer"></span><span>Status</span><span id="devStatus"></span></div>
+        </div>
+        <div class="card">
+          <h2>Tailscale</h2>
+          <div id="tsSettings"></div>
+        </div>
+        <div class="card">
+          <h2>Command line</h2>
+          <p class="dim">Use Delegate from a terminal: <code>delegate run -- npm test</code>. The app is also the CLI.</p>
+          <button class="btn ghost" onclick="installCli()">Install <code>delegate</code> command</button>
+          <div class="dim" id="cliMsg" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
+          <h2>This device</h2>
+          <div class="kv"><span>Name</span><span id="devName"></span><span>Version</span><span id="ver"></span></div>
+          <div style="margin-top:14px"><button class="btn danger" onclick="resetAll()">Disconnect & start over</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const KEY = "__DELEGATE_KEY__";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const stripAnsi = s => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let tsCommand = null, S = {}, view = location.hash.slice(1) || store.get("view", "run"), selJob = null, logOff = 0, logTimer = null, tokenShown = false;
+
+async function call(name, args = {}) {
+  const r = await fetch("/api/" + name, { method: "POST", headers: { "X-Key": KEY, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+  return r.json();
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800); }
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch (e) { await call("copy", { text }); }
+  toast("Copied");
+}
+function ago(ts) { if (!ts) return ""; const s = Date.now()/1000 - ts; if (s < 60) return Math.floor(s) + "s ago"; if (s < 3600) return Math.floor(s/60) + "m ago"; if (s < 86400) return Math.floor(s/3600) + "h ago"; return Math.floor(s/86400) + "d ago"; }
+function dur(j) { if (!j.started) return ""; const s = (j.finished || Date.now()/1000) - j.started; return s < 60 ? s.toFixed(1) + "s" : Math.floor(s/60) + "m " + Math.round(s % 60) + "s"; }
+
+/* ---------- state ---------- */
+async function refreshState() {
+  S = await call("state");
+  const configured = !!S.role && !!S.server;
+  $("onboard").classList.toggle("hidden", configured);
+  $("shell").classList.toggle("hidden", !configured);
+  renderTailscale();
+  if (!configured) return;
+  $("srvDot").className = "dot " + (S.server_starting ? "mid" : S.online ? "on" : "off");
+  $("srvLabel").textContent = S.server_starting ? "Starting server…" : S.online ? (S.role === "server" ? "Serving jobs" : "Server: " + (S.server_name || "online")) : (S.server_error || "Server offline");
+  $("tsDot").className = "dot " + (S.tailscale.running ? "on" : "");
+  $("tsLabel").textContent = S.tailscale.running ? "Tailscale: " + S.tailscale.name.split(".")[0] : "Tailscale off";
+  $("runTarget").textContent = S.role === "server" ? "this machine" : (S.server_name || "your server");
+  $("serverCard").classList.toggle("hidden", S.role !== "server");
+  $("deviceCard").classList.toggle("hidden", S.role !== "device");
+  $("devServer").textContent = S.server; $("devStatus").innerHTML = S.online ? '<span class="ok">● online</span>' : '<span style="color:var(--bad)">● unreachable</span>';
+  $("devName").textContent = S.device; $("ver").textContent = S.version;
+  $("setBg").checked = !!S.background;
+  if (S.role === "server") {
+    $("tokenView").textContent = tokenShown ? S.token : "•".repeat(24);
+    const urls = S.connect_urls || [];
+    $("connectCmds").innerHTML = (S.tailscale.running ? [`delegate connect ${S.token}`] : []).concat(urls.map(u => `delegate connect ${u} ${S.token}`))
+      .map(c => `<div class="cmdbox"><code class="grow">${esc(tokenShown ? c : c.replace(S.token, "<token>"))}</code><button class="btn ghost sm" data-copy="${esc(c)}">Copy</button></div>`).join("") || '<p class="dim">Start Tailscale to get a connect command that works from anywhere.</p>';
+  }
+  $("benchBtn").disabled = S.bench === "running";
+  $("benchBtn").textContent = S.bench === "running" ? "Benchmarking…" : "Benchmark this device";
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-copy]"); if (b) copyText(b.dataset.copy); });
+function toggleToken() { tokenShown = !tokenShown; $("revealBtn").textContent = tokenShown ? "Hide" : "Show"; refreshState(); }
+
+function renderTailscale() {
+  const t = S.tailscale || {};
+  let html;
+  if (t.running) html = `<div class="row"><span class="dot on"></span><b>Connected</b><span class="dim mono">${esc(t.name)}</span></div>`;
+  else if (t.installed) html = `<div class="row"><span class="dot mid"></span><span>Installed but not connected.</span><button class="btn sm" onclick="call('tailscale_open')">Open Tailscale to log in</button></div>`;
+  else html = `<div class="row"><span class="dot"></span><span>Not installed.</span><button class="btn sm" id="tsInstallBtn" onclick="installTs()">Install Tailscale</button>
+               <button class="btn ghost sm" onclick="call('open_url',{url:'https://tailscale.com/download'})">Download page</button></div>`;
+  if (t.message) html += `<p class="dim" style="margin:10px 0 0">${esc(t.message)}</p>`;
+  if (tsCommand) html += `<div class="cmdbox"><code class="grow">${esc(tsCommand)}</code><button class="btn ghost sm" data-copy="${esc(tsCommand)}">Copy</button></div>`;
+  $("tsBox").innerHTML = html; $("tsSettings").innerHTML = html;
+  $("tsNum").classList.toggle("done", !!t.running); $("tsNum").textContent = t.running ? "✓" : "1";
+  if (!t.running) { $("obTsOnly").checked = false; $("obTsOnly").disabled = true; } else $("obTsOnly").disabled = false;
+}
+async function installTs() {
+  const b = $("tsInstallBtn"); if (b) { b.disabled = true; b.textContent = "Installing…"; }
+  const r = await call("tailscale_install");
+  tsCommand = r.command; await refreshState();
+}
+
+/* ---------- onboarding ---------- */
+async function becomeServer() {
+  $("srvErr").textContent = "";
+  const r = await call("become_server", { tailscale_only: $("obTsOnly").checked, background: $("obBg").checked });
+  if (r.error) { $("srvErr").textContent = r.error; return; }
+  view = "settings"; tokenShown = false; await refreshState(); show(view);
+}
+async function becomeDevice() {
+  $("devErr").textContent = ""; $("devBtn").disabled = true; $("devBtn").textContent = "Looking for your server…";
+  const r = await call("become_device", { token: $("obToken").value, url: $("obUrl").value });
+  $("devBtn").disabled = false; $("devBtn").textContent = "Connect";
+  if (r.error) { $("devErr").textContent = r.error; return; }
+  view = "run"; await refreshState(); show(view); toast("Connected to your server");
+}
+async function resetAll() {
+  if (!confirm("Disconnect this device and go back to setup? Jobs and workspaces on the server are kept.")) return;
+  await call("reset"); await refreshState();
+}
+async function setBackground(on) {
+  $("bgErr").textContent = "";
+  const r = await call("set_background", { on });
+  if (r.error) $("bgErr").textContent = r.error;
+  refreshState();
+}
+
+/* ---------- nav ---------- */
+function show(v) {
+  view = v; store.set("view", v);
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("active", a.dataset.view === v));
+  document.querySelectorAll("main section").forEach(s => s.classList.toggle("hidden", s.dataset.view !== v));
+  if (v === "queue") refreshJobs();
+  if (v === "machines") refreshMachines();
+}
+document.querySelectorAll("nav a").forEach(a => a.onclick = () => show(a.dataset.view));
+
+/* ---------- run ---------- */
+function recent() { return store.get("recent", []); }
+function renderRecent() {
+  $("recent").innerHTML = recent().map(f => `<span class="chip" title="${esc(f)}" data-folder="${esc(f)}">${esc(f.split(/[\\/]/).filter(Boolean).pop() || f)}</span>`).join("");
+  const cmds = store.get("cmds", ["npm test", "pytest", "cargo test", "make test"]);
+  $("suggest").innerHTML = cmds.slice(0, 6).map(c => `<span class="chip mono" data-cmd="${esc(c)}">${esc(c)}</span>`).join("");
+}
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-folder]"); if (f) { $("folder").value = f.dataset.folder; }
+  const c = e.target.closest("[data-cmd]"); if (c) { $("cmd").value = c.dataset.cmd; $("cmd").focus(); }
+});
+async function chooseFolder() { const r = await call("pick_folder"); if (r && typeof r === "string") $("folder").value = r; else if (r && r.error) toast(r.error); }
+$("cmd").addEventListener("keydown", e => { if (e.key === "Enter") runJob(); });
+async function runJob() {
+  const folder = $("folder").value.trim(), cmd = $("cmd").value.trim();
+  $("runErr").textContent = ""; $("runBtn").disabled = true; $("runMsg").textContent = "Packing & sending…";
+  const r = await call("run", { folder, cmd, project: $("optProject").value.trim(),
+    artifacts: $("optArtifacts").value.split(",").map(s => s.trim()).filter(Boolean),
+    priority: +$("optPriority").value, fresh: $("optFresh").checked, upload: !$("optNoUpload").checked });
+  $("runBtn").disabled = false; $("runMsg").textContent = "";
+  if (r.error) { $("runErr").textContent = r.error; return; }
+  if (folder) store.set("recent", [folder, ...recent().filter(x => x !== folder)].slice(0, 6));
+  store.set("cmds", [cmd, ...store.get("cmds", []).filter(x => x !== cmd)].slice(0, 8));
+  renderRecent(); selJob = r.id; show("queue"); openJob(r.id);
+}
+
+/* ---------- queue ---------- */
+let lastJobs = [];
+async function refreshJobs() {
+  const jobs = await call("jobs");
+  if (!Array.isArray(jobs)) { $("jobs").innerHTML = `<div class="empty">${S.server_starting ? "Starting the server…" : esc(jobs.error || "Can't reach the server")}</div>`; return; }
+  lastJobs = jobs;
+  const active = jobs.filter(j => j.status === "running" || j.status === "queued").length;
+  $("activeCount").textContent = active; $("activeCount").classList.toggle("hidden", !active);
+  if (view !== "queue") return;
+  $("jobs").innerHTML = jobs.length ? jobs.map(j => `<div class="job ${j.id === selJob ? "sel" : ""}" data-job="${esc(j.id)}">
+      <div class="top"><span class="st ${esc(j.status)}">${esc(j.status)}</span><span class="faint mono">${esc(j.id)}</span><span class="faint" style="margin-left:auto">${dur(j)}</span></div>
+      <div class="cmd">${esc(j.label || j.cmd)}</div>
+      <div class="meta"><span>📁 ${esc(j.project)}</span><span>from ${esc(j.device || "?")}</span><span>${ago(j.created)}</span></div></div>`).join("")
+    : `<div class="empty">No jobs yet.<br>Start one from <a href="#" onclick="show('run')">Run</a>.</div>`;
+  if (!selJob && jobs.length) openJob((jobs.find(j => j.status === "running") || jobs[0]).id);
+}
+document.addEventListener("click", e => { const j = e.target.closest("[data-job]"); if (j) openJob(j.dataset.job); });
+async function openJob(id) {
+  selJob = id; logOff = 0; clearTimeout(logTimer);
+  document.querySelectorAll(".job").forEach(el => el.classList.toggle("sel", el.dataset.job === id));
+  const j = await call("job", { id });
+  if (j.error) return;
+  $("detail").innerHTML = `<div class="row"><div class="grow" style="min-width:0"><div class="row"><span class="st ${esc(j.status)}" id="dSt">${esc(j.status)}</span><span class="faint mono">${esc(j.id)}</span></div>
+      <div class="mono" style="margin-top:4px;word-break:break-all">${esc(j.cmd)}</div></div>
+      <button class="btn ghost sm hidden" id="dPull" onclick="pullArt('${esc(j.id)}')">⬇ Get files</button>
+      <button class="btn danger sm hidden" id="dCancel" onclick="cancelJob('${esc(j.id)}')">Stop</button></div>
+      <pre class="log" id="log"></pre>`;
+  pollLog();
+}
+async function pollLog() {
+  clearTimeout(logTimer);
+  const id = selJob; if (!id) return;
+  const r = await call("log", { id, offset: logOff });
+  if (id !== selJob || r.error || !$("log")) return;
+  const pre = $("log"), bottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  if (r.text) pre.textContent += stripAnsi(r.text);
+  if (!pre.textContent && r.status === "queued") pre.textContent = `Waiting in queue${r.position ? " (position " + r.position + ")" : ""}…\n`;
+  if (bottom) pre.scrollTop = pre.scrollHeight;
+  logOff = r.next;
+  const live = r.status === "queued" || r.status === "running";
+  $("dSt").textContent = r.status; $("dSt").className = "st " + r.status;
+  $("dCancel").classList.toggle("hidden", !live);
+  const job = lastJobs.find(j => j.id === id);
+  $("dPull").classList.toggle("hidden", live || !(job && job.artifact_count));
+  if (live || r.text) logTimer = setTimeout(pollLog, 600);
+}
+async function cancelJob(id) { await call("cancel", { id }); refreshJobs(); pollLog(); }
+async function pullArt(id) { const r = await call("pull", { id }); if (r.error) toast(r.error); else if (!r.cancelled) toast(`Saved ${r.count} file(s)`); }
+
+/* ---------- machines ---------- */
+async function refreshMachines() {
+  const ms = await call("machines");
+  if (!Array.isArray(ms)) { $("machines").innerHTML = `<div class="empty">${S.server_starting ? "Starting the server…" : esc(ms.error)}</div>`; return; }
+  const max = Math.max(1, ...ms.map(m => m.multi_score || 0));
+  $("machines").innerHTML = ms.map(m => `<div class="card machine">
+      <div><b>${m.is_server ? '<span class="star">★</span> ' : ""}${esc(m.name)}</b>${m.name === S.device ? ' <span class="pill">this device</span>' : ""}
+        <div class="dim" style="font-size:13px">${esc(m.cpu || "?")} · ${esc(m.cores || "?")} cores · ${m.ram_gb ? esc(m.ram_gb) + " GB" : "?"}${(m.gpus || []).length ? " · " + esc(m.gpus.join(", ")) : ""}</div></div>
+      <div class="score">${m.multi_score ? Number(m.multi_score).toLocaleString() : "–"}<div class="faint" style="font-weight:400;font-size:12px">single-core ${m.single_score ? Number(m.single_score).toLocaleString() : "–"}</div></div>
+      <div class="bar"><i style="width:${Math.round(100 * (m.multi_score || 0) / max)}%"></i></div></div>`).join("") || '<div class="empty">No machines yet.</div>';
+  const best = ms[0], srv = ms.find(m => m.is_server);
+  if (srv && best && best !== srv && (best.multi_score || 0) > 1.15 * (srv.multi_score || 0))
+    $("machNote").innerHTML = `<div class="note"><b>${esc(best.name)}</b> is faster than the current server <b>${esc(srv.name)}</b>. Consider making it the server: open Delegate there and choose “This is my most powerful machine”.</div>`;
+  else $("machNote").innerHTML = srv ? `<div class="note good">★ <b>${esc(srv.name)}</b> is your server${best === srv ? " and your most powerful machine" : ""}.</div>` : "";
+}
+async function rebench() { await call("benchmark"); refreshState(); setTimeout(function w() { refreshState().then(() => S.bench === "running" ? setTimeout(w, 1000) : refreshMachines()); }, 1000); }
+
+async function installCli() {
+  const r = await call("install_cli");
+  $("cliMsg").innerHTML = r.error ? esc(r.error) : `Installed at <code>${esc(r.path)}</code>.` + (r.on_path ? " Open a new terminal and run <code>delegate --help</code>." : ` Add <code>${esc(r.path.replace(/[\\/][^\\/]+$/, ""))}</code> to your PATH.`);
+}
+
+/* ---------- boot ---------- */
+renderRecent();
+refreshState().then(() => show(view));
+setInterval(refreshState, 4000);
+setInterval(() => { if (!$("shell").classList.contains("hidden")) { refreshJobs(); if (view === "machines") refreshMachines(); } }, 2500);
+</script>
+</body>
+</html>

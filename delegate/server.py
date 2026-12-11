@@ -159,7 +159,7 @@ class Store:
         with self.lock:
             self.db.execute("INSERT INTO machines (name, info, last_seen, is_server) VALUES (?,?,?,?) "
                             "ON CONFLICT(name) DO UPDATE SET info=excluded.info, last_seen=excluded.last_seen, "
-                            "is_server=excluded.is_server",
+                            "is_server=CASE WHEN excluded.is_server=1 THEN 1 ELSE machines.is_server END",
                             (info["name"], json.dumps(info), time.time(), int(is_server)))
             if is_server:
                 self.db.execute("UPDATE machines SET is_server=0 WHERE name<>?", (info["name"],))
@@ -440,33 +440,85 @@ def lan_addresses():
     return sorted(addrs)
 
 
-def serve(host="0.0.0.0", port=7979, slots=1, skip_bench=False, tailscale_only=False):
+class Running:
+    """A started server: queue, worker and HTTP listener, all on background threads."""
+
+    def __init__(self, httpd, worker, store, token, info, host, port, ts_addrs, tailscale_only):
+        self.httpd, self.worker, self.store = httpd, worker, store
+        self.token, self.info, self.host, self.port = token, info, host, port
+        self.ts_addrs, self.tailscale_only = ts_addrs, tailscale_only
+        self.thread = threading.Thread(target=httpd.serve_forever, name="http", daemon=True)
+
+    @property
+    def local_url(self):
+        h = "127.0.0.1" if self.host in ("0.0.0.0", "::", "") else self.host
+        return f"http://{h}:{self.port}"
+
+    def connect_urls(self):
+        urls = [f"http://{a}:{self.port}" for a in self.ts_addrs]
+        if not self.tailscale_only:
+            urls += [f"http://{a}:{self.port}" for a in lan_addresses() if a not in self.ts_addrs]
+        return urls
+
+    def stop(self):
+        self.worker.stop = True
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+class StartError(Exception):
+    pass
+
+
+def start(host="0.0.0.0", port=7979, slots=1, skip_bench=False, tailscale_only=False, log=print):
     from . import tailscale
     ts_status = tailscale.status()
     ts_addrs = tailscale.addresses(ts_status)
     if tailscale_only:
         me = tailscale.self_node(ts_status)
         if not me or not me["ip"]:
-            sys.exit("delegate: --tailscale given but Tailscale isn't installed/running on this machine.")
+            raise StartError("Tailscale-only mode, but Tailscale isn't installed/running on this machine.")
         host = me["ip"]
     token = load_or_create_token()
     store = Store(server_dir() / "jobs.db")
-    if skip_bench:
-        info = {"name": socket.gethostname().split(".")[0], "cores": os.cpu_count()}
-    else:
-        print("benchmarking this machine...", flush=True)
-        info = bench.report()
+    info = {"name": socket.gethostname().split(".")[0], "cores": os.cpu_count()}
     store.upsert_machine(info, is_server=True)
+    if not skip_bench:
+        # listen right away; the score shows up in `machines` a few seconds later
+        def _bench():
+            try:
+                full = bench.report()
+                full["name"] = info["name"]
+                store.upsert_machine(full, is_server=True)
+            except Exception as e:  # noqa
+                log(f"benchmark failed: {e}")
+        threading.Thread(target=_bench, name="bench", daemon=True).start()
+    try:
+        httpd = ThreadingHTTPServer((host, port), None)
+    except OSError as e:
+        raise StartError(f"can't listen on {host}:{port}: {e.strerror or e}")
     worker = Worker(store, slots)
-    worker.start()
-    httpd = ThreadingHTTPServer((host, port), make_handler(store, worker, token, info))
+    httpd.RequestHandlerClass = make_handler(store, worker, token, info)
     httpd.daemon_threads = True
+    worker.start()
+    run = Running(httpd, worker, store, token, info, host, port, ts_addrs, tailscale_only)
+    run.thread.start()
+    return run
+
+
+def serve(host="0.0.0.0", port=7979, slots=1, skip_bench=False, tailscale_only=False):
+    try:
+        run = start(host, port, slots, skip_bench, tailscale_only,
+                    log=lambda m: print(m, flush=True))
+    except StartError as e:
+        sys.exit(f"delegate: {e}")
+    token, ts_addrs, info, host = run.token, run.ts_addrs, run.info, run.host
     print(f"\ndelegate server '{info['name']}' listening on {host}:{port} with {slots} slot(s)")
     print(f"workspaces: {server_dir() / 'projects'}\n")
     print("On each of your other devices, run one of:")
     if ts_addrs:
         print("  over Tailscale (works from anywhere on your tailnet):")
-        print(f"    delegate connect auto {token}")
+        print(f"    delegate connect {token}")
         for a in ts_addrs:
             print(f"    delegate connect http://{a}:{port} {token}")
     if not tailscale_only:
@@ -482,11 +534,14 @@ def serve(host="0.0.0.0", port=7979, slots=1, skip_bench=False, tailscale_only=F
     if tailscale_only:
         print("Bound to the Tailscale interface only: not reachable from your LAN or the internet.")
     print("Ctrl-C to stop.\n", flush=True)
+    pidf = server_dir() / "pid"
+    pidf.write_text(str(os.getpid()))
     try:
-        httpd.serve_forever()
+        while run.thread.is_alive():
+            run.thread.join(1)
     except KeyboardInterrupt:
         print("\nstopping...")
     finally:
-        worker.stop = True
-        httpd.server_close()
+        pidf.unlink(missing_ok=True)
+        run.stop()
         sys.exit(0)

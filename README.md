@@ -14,7 +14,30 @@ queued job 3fa91c
 
 Your current folder goes to the big machine, the command runs there, and the output streams back. The exit code matches the remote one, so `delegate run -- make test && git push` works.
 
-## Install
+## Desktop app (Windows, macOS, Linux)
+
+Download from [**Releases**](https://github.com/aaryanbindage/delegate/releases/latest):
+
+| | |
+|---|---|
+| **macOS** (Apple Silicon) | `Delegate-…-macos-arm64.dmg`: drag to Applications |
+| **Windows** | `Delegate-…-windows-x64-setup.exe` (or the portable `.zip`) |
+| **Linux** | `Delegate-…-linux-x86_64.AppImage` (`chmod +x` and run), or the `.tar.gz` with `install.sh` |
+
+On first launch, the app installs Tailscale if needed and asks whether this machine is the **server** or a **device**. After that:
+
+- **Run**: choose a project folder, type a command, and the output streams back.
+- **Queue**: every job from every device, with live logs, stop, and downloading result files.
+- **Machines**: benchmark ranking of all your devices, with a hint if a faster one should be the server.
+- **Settings**: the token for adding devices, *keep the server running in the background and start it at login* (launchd / systemd / the Windows Run key), and installing the `delegate` command.
+
+The app is also the CLI: `Delegate run -- npm test` works, and **Settings → Install `delegate` command** puts it on your PATH.
+
+> The builds aren't code-signed yet. **macOS:** right-click Delegate.app → Open the first time, or run `xattr -dr com.apple.quarantine /Applications/Delegate.app`. **Windows:** SmartScreen → More info → Run anyway.
+
+To build locally: `pip install pyinstaller pillow pywebview` (add `[qt]` on Linux), then `python packaging/build.py`. CI builds all three on every push, and tagging `v*` publishes a release.
+
+## Install the CLI only
 
 Run this on every device (macOS or Linux):
 
