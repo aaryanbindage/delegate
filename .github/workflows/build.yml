@@ -7,19 +7,44 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install pillow
       - run: python -m unittest -v tests/test_e2e.py tests/test_live.py tests/test_mcp.py
+      - name: Plugin / registry manifests parse and match the package version
+        if: runner.os == 'Linux'
+        run: |
+          python - <<'PY'
+          import json, re
+          v = re.search(r'"(.+)"', open("delegate/__init__.py").read()).group(1)
+          py = re.search(r'^version = "(.+)"', open("pyproject.toml").read(), re.M).group(1)
+          bad = [] if py == v else [f"pyproject.toml {py}"]
+          for f in ["manifest.json", "server.json", ".claude-plugin/plugin.json",
+                    "plugins/codex/delegate/.codex-plugin/plugin.json"]:
+              d = json.load(open(f))
+              found = [d.get("version")] + [p.get("version") for p in d.get("packages", [])]
+              bad += [f"{f} {x}" for x in found if x != v]
+          for f in [".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json",
+                    "plugins/codex/delegate/.mcp.json", "glama.json"]:
+              json.load(open(f))
+          assert not bad, f"version {v} expected, found: {bad}"
+          print("manifests ok,", v)
+          PY
 
   app:
     needs: test
@@ -34,9 +59,10 @@ jobs:
           - os: ubuntu-22.04      # older glibc = runs on more distros
             name: linux
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -74,7 +100,7 @@ jobs:
             windows) pwsh -Command '$p = Start-Process -Wait -PassThru -FilePath dist\Delegate\Delegate.exe -ArgumentList "--version"; exit $p.ExitCode' ;;
           esac
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: delegate-${{ matrix.name }}
           path: |
@@ -92,14 +118,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
       - name: Claude Desktop extension (.mcpb) + Agensi skill
         run: python3 packaging/pack_extras.py && cp dist/delegate.mcpb dist/delegate-skill.zip out/
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: out/*
           generate_release_notes: true
@@ -113,8 +139,8 @@ jobs:
       contents: read
       id-token: write   # PyPI trusted publishing + MCP Registry login
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build sdist + wheel
@@ -127,11 +153,17 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/delegate-queue/$v/json")
           echo "exists=$([ "$code" = 200 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Publish to PyPI (API token if PYPI_TOKEN is set, otherwise trusted publishing)
+        id: publish
         if: steps.check.outputs.exists != 'true'
+        continue-on-error: true
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           password: ${{ secrets.PYPI_TOKEN }}
+      - name: PyPI not set up
+        if: steps.publish.outcome == 'failure'
+        run: echo "::warning::PyPI upload failed. Add a PYPI_TOKEN secret or a trusted publisher for delegate-queue (workflow build.yml, environment pypi), then re-run this job. Skipping the MCP Registry."
       - name: Publish to the official MCP Registry
+        if: steps.check.outputs.exists == 'true' || steps.publish.outcome == 'success'
         run: |
           v=${{ steps.check.outputs.version }}
           # the registry checks the package exists on PyPI; a fresh upload can take a minute to appear
