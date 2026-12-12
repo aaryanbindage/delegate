@@ -50,6 +50,9 @@ class Api:
         self.server_starting = False
         self.ts_message = None
         self.bench_state = None
+        self.live = None           # live.LiveHost while this machine shares its screen
+        self.live_error = None
+        self._live_beat = None
 
     # ---------- helpers ----------
     def _cfg(self):
@@ -98,6 +101,7 @@ class Api:
             "background": autostart.is_enabled(),
             "bench": self.bench_state,
             "platform": sys.platform,
+            "live": self.live_state(),
         }
         if cfg.get("role") == "server":
             from .server import load_or_create_token
@@ -214,11 +218,14 @@ class Api:
 
     def reset(self):
         from . import autostart
+        if self.live:
+            self._announce(False)
+            self._live_stop()
         self.stop_local()
         if autostart.is_enabled():
             autostart.disable()
         cfg = self._cfg()
-        for k in ("role", "server", "token", "tailscale_only"):
+        for k in ("role", "server", "token", "tailscale_only", "live"):
             cfg.pop(k, None)
         self._save(cfg)
         return {"ok": True}
@@ -240,6 +247,99 @@ class Api:
                 self.bench_state = f"failed: {e}"
         threading.Thread(target=go, daemon=True).start()
         return {"ok": True}
+
+    # ---------- Delegate Live ----------
+    def _announce(self, on=True):
+        cfg = self._cfg()
+        if not (cfg.get("server") and cfg.get("token")):
+            return
+        body = {"name": cfg.get("device"), "url": self.live.url if (on and self.live) else "",
+                "platform": self.live.screen.platform if self.live else sys.platform,
+                "view_only": bool(self.live and self.live.view_only)}
+        try:
+            self._client().req("POST", "/api/live", body)
+        except Exception:
+            pass
+
+    def _beat(self):
+        while self.live:
+            self._announce(True)
+            for _ in range(25):
+                if not self.live:
+                    return
+                time.sleep(1)
+
+    def live_set(self, on, view_only=False):
+        cfg = self._cfg()
+        cfg["live"] = {"on": bool(on), "view_only": bool(view_only)}
+        self._save(cfg)
+        self._live_stop()
+        self.live_error = None
+        if not on:
+            self._announce(False)
+            return {"ok": True}
+        return self._live_start()
+
+    def _live_start(self):
+        from . import live
+        cfg = self._cfg()
+        lc = cfg.get("live") or {}
+        try:
+            self.live = live.LiveHost(cfg.get("token") or "", cfg.get("device"),
+                                      view_only=bool(lc.get("view_only"))).start()
+        except live.LiveError as e:
+            self.live_error = str(e)
+            return {"error": str(e)}
+        except Exception as e:  # noqa: BLE001
+            self.live_error = f"Live failed to start: {e}"
+            return {"error": self.live_error}
+        self._live_beat = threading.Thread(target=self._beat, daemon=True)
+        self._live_beat.start()
+        return {"ok": True}
+
+    def _live_stop(self):
+        if self.live:
+            h, self.live = self.live, None
+            h.stop()
+
+    def live_state(self):
+        from . import live
+        lc = self._cfg().get("live") or {}
+        return {"on": bool(lc.get("on")), "view_only": bool(lc.get("view_only")),
+                "running": bool(self.live), "error": self.live_error,
+                "viewers": self.live.viewer_list() if self.live else [],
+                "permissions": live.mac_permissions()}
+
+    def live_kick(self, id=None):
+        if self.live:
+            self.live.kick(id)
+        return {"ok": True}
+
+    def live_targets(self):
+        return self._client().req("GET", "/api/live")
+
+    def live_connect(self, name):
+        from . import live
+        cfg = self._cfg()
+        targets = self.live_targets()
+        t = next((x for x in targets if x["name"] == name), None) if isinstance(targets, list) else None
+        if not t:
+            return {"error": f"{name} isn't sharing its screen right now. Open Delegate there and turn on Live."}
+        try:
+            return live.open_session(t["url"], cfg.get("token") or "", cfg.get("device"))
+        except live.LiveError as e:
+            return {"error": str(e)}
+
+    def live_permission(self, kind):
+        from . import live
+        live.mac_request("screen" if kind == "screen" else "control")
+        return {"ok": True}
+
+    def fullscreen(self):
+        if self.window:
+            self.window.toggle_fullscreen()
+            return {"ok": True}
+        return {"error": "no window"}
 
     # ---------- queue ----------
     def jobs(self, limit=60):
@@ -406,6 +506,8 @@ def run_gui():
     cfg = api._cfg()
     if cfg.get("role") == "server":
         api.start_local()
+    if (cfg.get("live") or {}).get("on") and cfg.get("token"):
+        threading.Thread(target=api._live_start, daemon=True).start()
     url = _bridge(api)
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_API", "pyqt6")
@@ -418,6 +520,8 @@ def run_gui():
             api.window = webview.create_window("Delegate", url, width=1060, height=740,
                                                min_size=(760, 540), background_color="#0f1115")
             webview.start(gui="qt" if sys.platform.startswith("linux") else None)
+            api._live_stop()
+            api._announce(False)
             api.stop_local()
             return
         except Exception as e:  # no usable native webview: fall back to the browser
@@ -428,6 +532,8 @@ def run_gui():
         while True:
             time.sleep(3600)
     except KeyboardInterrupt:
+        api._live_stop()
+        api._announce(False)
         api.stop_local()
 
 

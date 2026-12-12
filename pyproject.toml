@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "delegate"
-version = "0.2.0"
+version = "0.3.0"
 description = "Queue heavy tasks from any device onto your most powerful machine"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
-app = ["pywebview>=5"]
+app = ["pywebview>=5", "pillow>=9"]
 
 [project.scripts]
 delegate = "delegate.cli:main"

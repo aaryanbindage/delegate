@@ -65,6 +65,7 @@ class Store:
             fresh INTEGER DEFAULT 0, has_upload INTEGER DEFAULT 0, label TEXT, note TEXT,
             cancel_requested INTEGER DEFAULT 0, artifact_count INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS machines (name TEXT PRIMARY KEY, info TEXT, last_seen REAL, is_server INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS live (name TEXT PRIMARY KEY, url TEXT, platform TEXT, view_only INTEGER, seen REAL);
         """)
         # Jobs that were running when the server died can't be resumed.
         self.db.execute("UPDATE jobs SET status='error', note='server restarted mid-run', finished=? "
@@ -175,6 +176,23 @@ class Store:
             d["is_server"] = bool(r["is_server"])
             out.append(d)
         return sorted(out, key=lambda m: m.get("multi_score") or 0, reverse=True)
+
+    # Delegate Live: machines currently sharing their screen (they re-announce every ~25 s)
+    def live_announce(self, name, url, platform, view_only):
+        with self.lock:
+            if url:
+                self.db.execute("INSERT OR REPLACE INTO live (name, url, platform, view_only, seen) VALUES (?,?,?,?,?)",
+                                (name, url, platform, int(bool(view_only)), time.time()))
+            else:
+                self.db.execute("DELETE FROM live WHERE name=?", (name,))
+            self.db.commit()
+
+    def live_list(self, max_age=75):
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM live WHERE seen > ? ORDER BY name",
+                                   (time.time() - max_age,)).fetchall()
+        return [{"name": r["name"], "url": r["url"], "platform": r["platform"],
+                 "view_only": bool(r["view_only"]), "seen": r["seen"]} for r in rows]
 
 
 class Worker:
@@ -344,6 +362,8 @@ def make_handler(store, worker, token, server_info):
                 return self._send(200, store.projects())
             if parts == ["api", "machines"]:
                 return self._send(200, store.machines())
+            if parts == ["api", "live"]:
+                return self._send(200, store.live_list())
             if len(parts) >= 3 and parts[:2] == ["api", "jobs"]:
                 job = store.get(parts[2])
                 if not job:
@@ -418,6 +438,14 @@ def make_handler(store, worker, token, server_info):
                 if not info.get("name"):
                     return self._send(400, {"error": "name required"})
                 store.upsert_machine(info, is_server=False)
+                return self._send(200, {"ok": True})
+            if parts == ["api", "live"]:
+                b = self._body_json()
+                url = b.get("url") or ""
+                if not b.get("name") or (url and not url.startswith("http://")):
+                    return self._send(400, {"error": "name and http:// url required"})
+                store.live_announce(str(b["name"])[:128], url[:256], str(b.get("platform") or "")[:32],
+                                    b.get("view_only"))
                 return self._send(200, {"ok": True})
             self._send(404, {"error": "not found"})
 

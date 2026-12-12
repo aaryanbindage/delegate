@@ -129,6 +129,30 @@
   .kv > :nth-child(odd) { color: var(--dim); }
   .secret { display: flex; gap: 8px; align-items: center; }
   .secret code { background: var(--panel2); border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+
+  /* live */
+  .lbanner { display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--bad) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line)); padding: 9px 14px; border-radius: 10px; margin-bottom: 16px; }
+  .lbanner .rec { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); animation: pulse 1.4s infinite; flex: none; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .target { display: grid; gap: 10px; align-content: space-between; }
+  .target .os { font-size: 12px; color: var(--dim); }
+  .target .thumb { height: 92px; border-radius: 9px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, var(--panel2)), var(--panel2)); display: grid; place-items: center; font-size: 34px; border: 1px solid var(--line); }
+  .target.off .thumb { filter: grayscale(1); opacity: .55; }
+  .perm { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  main.flush { padding: 0; overflow: hidden; }
+  #liveStage { display: grid; grid-template-rows: auto 1fr; height: 100vh; background: #000; }
+  .lbar { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--side); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .lbar select, .lbar input { padding: 4px 8px; font-size: 13px; }
+  .lbar .stats { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #lscreen { position: relative; display: grid; place-items: center; overflow: hidden; min-height: 0; }
+  #lcanvas { display: block; outline: none; cursor: default; touch-action: none; image-rendering: auto; }
+  #lcanvas.viewonly { cursor: not-allowed; }
+  #lmsg { position: absolute; inset: 0; display: grid; place-items: center; color: #cfd5e3; text-align: center; padding: 20px; pointer-events: none; }
+  #lmsg > div { pointer-events: auto; }
+  body.immersive nav { display: none; }
+  body.immersive #shell { grid-template-columns: 1fr; }
+  .kbdhint { font-size: 11.5px; color: var(--faint); }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 9px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
 </style>
@@ -183,6 +207,7 @@
     <a data-view="run">▶&nbsp; Run</a>
     <a data-view="queue">☰&nbsp; Queue <span class="count hidden" id="activeCount"></span></a>
     <a data-view="machines">▦&nbsp; Machines</a>
+    <a data-view="live">◉&nbsp; Live <span class="count hidden" id="liveCount" style="background:var(--bad);color:#fff"></span></a>
     <a data-view="settings">⚙&nbsp; Settings</a>
     <div class="foot">
       <div><span class="dot" id="srvDot"></span><span class="t" id="srvLabel">…</span></div>
@@ -190,6 +215,7 @@
     </div>
   </nav>
   <main>
+    <div class="lbanner hidden" id="liveBanner"></div>
     <!-- RUN -->
     <section data-view="run">
       <div class="head"><div><h1>Run on <span id="runTarget">your server</span></h1><div class="dim">Your project folder is sent to the server, the command runs there, and the output streams back here.</div></div></div>
@@ -238,6 +264,36 @@
         <button class="btn ghost" id="benchBtn" onclick="rebench()">Benchmark this device</button></div>
       <div class="machines" id="machines"></div>
       <div id="machNote"></div>
+    </section>
+
+    <!-- LIVE -->
+    <section data-view="live" class="hidden">
+      <div id="liveList">
+        <div class="head"><div><h1>Delegate Live</h1><div class="dim">See and control any of your machines, right here. Encrypted end to end over Tailscale.</div></div>
+          <button class="btn ghost" onclick="refreshLive()">Refresh</button></div>
+        <div class="targets" id="liveTargets"></div>
+        <div class="err" id="liveErr"></div>
+        <h3>This machine</h3>
+        <div class="card" id="liveHost" style="max-width:760px">
+          <label class="check"><input type="checkbox" id="liveOn" onchange="liveSet()"><span><b>Allow Delegate Live on this machine</b><br><span class="faint">Your other devices can see this screen while Delegate is open here. Only devices with your Delegate token can connect.</span></span></label>
+          <label class="check"><input type="checkbox" id="liveViewOnly" onchange="liveSet()"><span>View only<br><span class="faint">Others can watch but not move the mouse or type</span></span></label>
+          <div id="livePerms"></div>
+          <div class="err" id="liveHostErr"></div>
+          <div id="liveViewers"></div>
+        </div>
+      </div>
+      <div id="liveStage" class="hidden">
+        <div class="lbar">
+          <span class="dot mid" id="lDot"></span><b id="lName"></b><span class="pill" id="lMode"></span>
+          <span class="stats" id="lStats"></span>
+          <span class="grow"></span>
+          <input id="lText" placeholder="Type text on remote…" style="width:180px" onkeydown="if(event.key==='Enter'){liveType();event.preventDefault()}">
+          <select id="lQuality" onchange="liveQuality()"><option value="fast">Fast</option><option value="balanced" selected>Balanced</option><option value="sharp">Sharp</option></select>
+          <button class="btn ghost sm" onclick="liveFull()" title="Full screen">⛶</button>
+          <button class="btn danger sm" onclick="liveClose()">Disconnect</button>
+        </div>
+        <div id="lscreen"><canvas id="lcanvas" tabindex="0"></canvas><div id="lmsg"></div></div>
+      </div>
     </section>
 
     <!-- SETTINGS -->
@@ -324,6 +380,8 @@ async function refreshState() {
     $("connectCmds").innerHTML = (S.tailscale.running ? [`delegate connect ${S.token}`] : []).concat(urls.map(u => `delegate connect ${u} ${S.token}`))
       .map(c => `<div class="cmdbox"><code class="grow">${esc(tokenShown ? c : c.replace(S.token, "<token>"))}</code><button class="btn ghost sm" data-copy="${esc(c)}">Copy</button></div>`).join("") || '<p class="dim">Start Tailscale to get a connect command that works from anywhere.</p>';
   }
+  renderLiveBanner();
+  if (view === "live" && !LV) renderLiveHost();
   $("benchBtn").disabled = S.bench === "running";
   $("benchBtn").textContent = S.bench === "running" ? "Benchmarking…" : "Benchmark this device";
 }
@@ -381,6 +439,8 @@ function show(v) {
   document.querySelectorAll("main section").forEach(s => s.classList.toggle("hidden", s.dataset.view !== v));
   if (v === "queue") refreshJobs();
   if (v === "machines") refreshMachines();
+  if (v === "live") refreshLive();
+  else if (LV) liveClose();
 }
 document.querySelectorAll("nav a").forEach(a => a.onclick = () => show(a.dataset.view));
 
@@ -481,11 +541,178 @@ async function installCli() {
   $("cliMsg").innerHTML = r.error ? esc(r.error) : `Installed at <code>${esc(r.path)}</code>.` + (r.on_path ? " Open a new terminal and run <code>delegate --help</code>." : ` Add <code>${esc(r.path.replace(/[\\/][^\\/]+$/, ""))}</code> to your PATH.`);
 }
 
+/* ---------- Delegate Live ---------- */
+const OS = { darwin: ["macOS", "🖥"], win32: ["Windows", "🪟"], linux: ["Linux", "🐧"], fake: ["Test screen", "🧪"] };
+const osName = p => (OS[p] || [p || "Unknown"])[0], osIcon = p => (OS[p] || [0, "💻"])[1];
+let LV = null;
+
+function renderLiveBanner() {
+  const L = S.live || {}, vs = L.viewers || [];
+  $("liveCount").textContent = vs.length; $("liveCount").classList.toggle("hidden", !vs.length);
+  $("liveBanner").classList.toggle("hidden", !vs.length || !!LV);
+  $("liveBanner").innerHTML = vs.length ? `<span class="rec"></span><span class="grow"><b>${vs.map(v => esc(v.name)).join(", ")}</b> ${vs.length > 1 ? "are" : "is"} ${vs.some(v => v.control) ? "controlling" : "viewing"} this screen via Delegate Live</span>
+    <button class="btn danger sm" onclick="liveKick()">Disconnect</button>` : "";
+}
+async function liveKick(id) { await call("live_kick", id ? { id } : {}); setTimeout(refreshState, 300); }
+
+async function refreshLive() {
+  if (LV) return;
+  renderLiveHost();
+  const [targets, ms] = await Promise.all([call("live_targets"), call("machines")]);
+  if (!Array.isArray(targets)) { $("liveTargets").innerHTML = `<div class="empty">${S.server_starting ? "Starting the server…" : esc(targets.error || "Can't reach the server")}</div>`; return; }
+  const byName = {}; (Array.isArray(ms) ? ms : []).forEach(m => byName[m.name] = { name: m.name, cpu: m.cpu, os: m.os });
+  targets.forEach(t => byName[t.name] = Object.assign(byName[t.name] || { name: t.name }, { live: t }));
+  const list = Object.values(byName).sort((a, b) => (!!b.live - !!a.live) || (a.name === S.device) - (b.name === S.device) || a.name.localeCompare(b.name));
+  $("liveTargets").innerHTML = list.map(m => {
+    const me = m.name === S.device, on = !!m.live, plat = on ? m.live.platform : (m.os || "").startsWith("Darwin") ? "darwin" : (m.os || "").startsWith("Windows") ? "win32" : (m.os || "").startsWith("Linux") ? "linux" : "";
+    const status = me ? (on ? "This machine (sharing)" : "This machine") : on ? (m.live.view_only ? "Ready · view only" : "Ready") : "Live is off";
+    return `<div class="card target ${on && !me ? "" : "off"}">
+      <div class="thumb">${osIcon(plat)}</div>
+      <div><b>${esc(m.name)}</b><div class="os">${esc(osName(plat))}${m.cpu ? " · " + esc(m.cpu) : ""}</div>
+        <div class="row" style="margin-top:4px;font-size:13px"><span class="dot ${on ? "on" : ""}"></span><span class="dim">${status}</span></div></div>
+      ${me ? "" : on ? `<button class="btn" data-live="${esc(m.name)}">Connect</button>` : `<span class="faint" style="font-size:12.5px">Open Delegate on ${esc(m.name)} and turn on Live to connect.</span>`}
+    </div>`;
+  }).join("") || '<div class="empty">No machines yet.</div>';
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-live]"); if (b) liveConnect(b.dataset.live, b); });
+
+function renderLiveHost() {
+  const L = S.live || {};
+  if (document.activeElement !== $("liveOn")) $("liveOn").checked = !!L.on;
+  $("liveViewOnly").checked = !!L.view_only;
+  $("liveHostErr").textContent = L.error || "";
+  const p = L.permissions;
+  $("livePerms").innerHTML = p && L.on ? [["screen", "Screen Recording", "so others can see this screen"], ["control", "Accessibility", "so others can use the mouse and keyboard"]]
+    .filter(([k]) => k === "screen" || !L.view_only)
+    .map(([k, label, why]) => `<div class="perm"><span class="dot ${p[k] ? "on" : "off"}"></span><span class="grow">${label} ${p[k] ? '<span class="ok">allowed</span>' : `<span class="dim">needed ${why}</span>`}</span>
+      ${p[k] ? "" : `<button class="btn sm" onclick="call('live_permission',{kind:'${k}'})">Allow…</button>`}</div>`).join("")
+    + (p.screen ? "" : '<p class="faint" style="font-size:12.5px;margin-top:6px">After allowing Screen Recording, quit and reopen Delegate.</p>') : "";
+  const vs = L.viewers || [];
+  $("liveViewers").innerHTML = vs.length ? "<h3>Connected now</h3>" + vs.map(v => `<div class="row"><span class="dot on"></span><b>${esc(v.name)}</b><span class="dim">${v.control ? "viewing & controlling" : "viewing"} · ${ago(v.since)}</span><span class="grow"></span><button class="btn danger sm" onclick="liveKick('${esc(v.id)}')">Disconnect</button></div>`).join("")
+    : L.running ? '<p class="dim" style="margin-top:10px">● Sharing is on. Nobody is connected.</p>' : "";
+}
+async function liveSet() {
+  $("liveHostErr").textContent = "";
+  const r = await call("live_set", { on: $("liveOn").checked, view_only: $("liveViewOnly").checked });
+  await refreshState();
+  if (r.error) $("liveHostErr").textContent = r.error;
+  refreshLive();
+}
+
+/* viewer */
+async function liveConnect(name, btn) {
+  $("liveErr").textContent = "";
+  if (btn) { btn.disabled = true; btn.textContent = "Connecting…"; }
+  const r = await call("live_connect", { name });
+  if (btn) { btn.disabled = false; btn.textContent = "Connect"; }
+  if (r.error) { $("liveErr").textContent = r.error; return; }
+  openStage(r);
+}
+function stageMsg(html) { $("lmsg").innerHTML = html ? `<div>${html}</div>` : ""; }
+function openStage(info) {
+  const ws = new WebSocket(info.ws); ws.binaryType = "blob";
+  const swap = info.platform !== "fake" && (info.platform === "darwin") !== (S.platform === "darwin");
+  LV = { ws, info, control: !info.view_only, swap, frames: 0, bytes: 0, held: new Set(), busy: false, statT: performance.now(), statF: 0, statB: 0 };
+  $("liveList").classList.add("hidden"); $("liveStage").classList.remove("hidden");
+  document.querySelector("main").classList.add("flush");
+  $("lName").textContent = info.name; $("lDot").className = "dot mid";
+  $("lMode").textContent = info.view_only ? "View only" : "Control"; $("lStats").textContent = "";
+  $("lcanvas").classList.toggle("viewonly", !!info.view_only);
+  $("lText").classList.toggle("hidden", !!info.view_only);
+  const c = $("lcanvas"); c.width = 0; c.height = 0; c.style.width = c.style.height = "0";
+  stageMsg(`Connecting to <b>${esc(info.name)}</b>…`);
+  renderLiveBanner();
+  ws.onopen = () => ws.send(JSON.stringify({ t: "q", v: $("lQuality").value }));
+  ws.onmessage = async e => {
+    if (typeof e.data === "string") {
+      const m = JSON.parse(e.data);
+      if (m.t === "hello") { LV.control = m.control; $("lMode").textContent = m.control ? "Control" : "View only"; }
+      if (m.t === "error") stageMsg(esc(m.message) + (S.platform ? "" : ""));
+      return;
+    }
+    LV.statF++; LV.statB += e.data.size;
+    try {
+      const img = window.createImageBitmap ? await createImageBitmap(e.data) : await blobImage(e.data);
+      if (c.width !== img.width || c.height !== img.height) { c.width = img.width; c.height = img.height; layoutCanvas(); }
+      c.getContext("2d").drawImage(img, 0, 0); if (img.close) img.close();
+      if (!LV.frames++) { stageMsg(""); $("lDot").className = "dot on"; c.focus(); }
+    } catch (err) {}
+    if (ws.readyState === 1) ws.send('{"t":"ack"}');
+  };
+  ws.onclose = () => {
+    if (!LV || LV.ws !== ws) return;
+    $("lDot").className = "dot off";
+    stageMsg(`${LV.frames ? "Disconnected from" : "Couldn't connect to"} <b>${esc(info.name)}</b>.<br><br><button class="btn" onclick="liveReconnect()">Reconnect</button> <button class="btn ghost" onclick="liveClose()">Back</button>`);
+  };
+}
+function blobImage(blob) { return new Promise((ok, bad) => { const i = new Image(); i.onload = () => { URL.revokeObjectURL(i.src); ok(i); }; i.onerror = bad; i.src = URL.createObjectURL(blob); }); }
+function liveReconnect() { const n = LV && LV.info.name; liveClose(); if (n) { show("live"); liveConnect(n); } }
+function liveClose() {
+  if (LV) { const ws = LV.ws; LV = null; try { ws.send('{"t":"release"}'); } catch (e) {} ws.close(); }
+  document.body.classList.remove("immersive");
+  $("liveStage").classList.add("hidden"); $("liveList").classList.remove("hidden");
+  document.querySelector("main").classList.remove("flush");
+  stageMsg(""); renderLiveBanner(); refreshLive();
+}
+function layoutCanvas() {
+  const c = $("lcanvas"), box = $("lscreen").getBoundingClientRect();
+  if (!c.width || !box.width) return;
+  const k = Math.min(box.width / c.width, box.height / c.height);
+  c.style.width = Math.floor(c.width * k) + "px"; c.style.height = Math.floor(c.height * k) + "px";
+}
+window.addEventListener("resize", layoutCanvas);
+setInterval(() => {
+  if (!LV) return;
+  const now = performance.now(), dt = (now - LV.statT) / 1000;
+  if (LV.frames) $("lStats").textContent = `${Math.round(LV.statF / dt)} fps · ${Math.round(LV.statB / dt / 1024)} KB/s`;
+  LV.statT = now; LV.statF = 0; LV.statB = 0;
+}, 1000);
+function liveSend(o) { if (LV && LV.control && LV.ws.readyState === 1) LV.ws.send(JSON.stringify(o)); }
+function liveQuality() { if (LV && LV.ws.readyState === 1) LV.ws.send(JSON.stringify({ t: "q", v: $("lQuality").value })); }
+function liveType() { const t = $("lText").value; if (t) { liveSend({ t: "text", s: t }); $("lText").value = ""; toast("Typed on " + LV.info.name); } $("lcanvas").focus(); }
+async function liveFull() {
+  const on = !document.body.classList.contains("immersive");
+  document.body.classList.toggle("immersive", on);
+  const r = await call("fullscreen");
+  if (r.error) { try { on ? await document.documentElement.requestFullscreen() : await document.exitFullscreen(); } catch (e) {} }
+  setTimeout(layoutCanvas, 300); $("lcanvas").focus();
+}
+(() => {
+  const c = $("lcanvas");
+  const pos = e => { const r = c.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+  let pendingMove = null, raf = 0, wheel = { dx: 0, dy: 0 }, wraf = 0;
+  c.addEventListener("pointermove", e => {
+    if (!LV) return; pendingMove = pos(e);
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (pendingMove) liveSend(Object.assign({ t: "m" }, pendingMove)); pendingMove = null; });
+  });
+  c.addEventListener("pointerdown", e => { if (!LV) return; e.preventDefault(); c.focus(); c.setPointerCapture(e.pointerId); liveSend(Object.assign({ t: "d", b: e.button, n: e.detail || 1 }, pos(e))); });
+  c.addEventListener("pointerup", e => { if (!LV) return; e.preventDefault(); liveSend(Object.assign({ t: "u", b: e.button }, pos(e))); });
+  c.addEventListener("contextmenu", e => e.preventDefault());
+  c.addEventListener("wheel", e => {
+    if (!LV) return; e.preventDefault();
+    const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+    wheel.dx += e.deltaX * k; wheel.dy += e.deltaY * k;
+    if (!wraf) wraf = requestAnimationFrame(() => { wraf = 0; liveSend({ t: "w", dx: Math.round(wheel.dx), dy: Math.round(wheel.dy) }); wheel = { dx: 0, dy: 0 }; });
+  }, { passive: false });
+  const SWAP = { MetaLeft: "ControlLeft", MetaRight: "ControlRight", ControlLeft: "MetaLeft", ControlRight: "MetaRight" };
+  const key = (e, down) => {
+    if (!LV || !e.code) return;
+    e.preventDefault(); e.stopPropagation();
+    const code = LV.swap && SWAP[e.code] ? SWAP[e.code] : e.code;
+    down ? LV.held.add(code) : LV.held.delete(code);
+    liveSend({ t: "k", c: code, p: down ? 1 : 0 });
+  };
+  c.addEventListener("keydown", e => key(e, true));
+  c.addEventListener("keyup", e => key(e, false));
+  c.addEventListener("blur", () => { if (LV && LV.held.size) { LV.held.clear(); liveSend({ t: "release" }); } });
+})();
+
 /* ---------- boot ---------- */
 renderRecent();
 refreshState().then(() => show(view));
 setInterval(refreshState, 4000);
 setInterval(() => { if (!$("shell").classList.contains("hidden")) { refreshJobs(); if (view === "machines") refreshMachines(); } }, 2500);
+setInterval(() => { if (view === "live" && !LV && !$("shell").classList.contains("hidden")) refreshLive(); }, 6000);
 </script>
 </body>
 </html>

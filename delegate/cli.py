@@ -178,6 +178,49 @@ def cmd_machines(a):
         print(c(f"'{server['name']}' is your most powerful machine. Good pick.", "32"))
 
 
+def cmd_live(a):
+    """Share this machine's screen with your other devices (what the app's Live toggle does)."""
+    from . import live
+    cl = Client()
+    cfg = cl.cfg
+    if a.list:
+        rows = cl.req("GET", "/api/live")
+        if not rows:
+            return print("no machines are sharing right now")
+        for r in rows:
+            print(f"  {r['name']:<28} {r['platform']:<8} {'view only' if r['view_only'] else 'control'}  {r['url']}")
+        return
+    try:
+        host = live.LiveHost(cfg["token"], cfg.get("device"), view_only=a.view_only, port=a.port,
+                             on_change=lambda: print("  viewers: " + (", ".join(
+                                 v["name"] for v in host.viewer_list()) or "none"))).start()
+    except live.LiveError as e:
+        die(str(e))
+
+    def announce(url):
+        try:
+            cl.req("POST", "/api/live", {"name": cfg.get("device"), "url": url, "platform": host.screen.platform,
+                                         "view_only": host.view_only})
+        except Exception as e:  # noqa: BLE001
+            print(c(f"  couldn't reach the server ({e}); retrying", "33"))
+    perms = live.mac_permissions()
+    if perms and not perms["screen"]:
+        print(c("  macOS hasn't granted Screen Recording to this terminal/app yet: viewers will see a blank desktop.", "33"))
+    if perms and not perms["control"] and not a.view_only:
+        print(c("  macOS hasn't granted Accessibility yet: viewers can watch but not control.", "33"))
+    print(f"Delegate Live: sharing {cfg.get('device')} at {host.url}{' (view only)' if a.view_only else ''}")
+    print("Open the Live tab in Delegate on another device to connect. Ctrl-C to stop.")
+    try:
+        while True:
+            announce(host.url)
+            time.sleep(25)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        announce("")
+        host.stop()
+
+
 def cmd_run(a):
     cl = Client()
     cmd = a.command
@@ -341,6 +384,12 @@ def main(argv=None):
 
     s = sub.add_parser("machines", help="rank your devices; shows which is most powerful")
     s.set_defaults(fn=cmd_machines)
+
+    s = sub.add_parser("live", help="share this screen with your other devices (Delegate Live)")
+    s.add_argument("--view-only", action="store_true", help="let others watch but not control")
+    s.add_argument("--port", type=int, default=None, help="port to listen on (default 7980)")
+    s.add_argument("--list", action="store_true", help="list machines that are sharing right now")
+    s.set_defaults(fn=cmd_live)
 
     s = sub.add_parser("run", help="queue a command (ships the current folder)",
                        usage="delegate run [options] -- <command...>")

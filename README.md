@@ -96,6 +96,28 @@ delegate discover             # list every delegate server on your tailnet
 - Without Tailscale (`setup --no-tailscale`, or `serve` with no flag), Delegate also works on a plain LAN.
 - The `tailscale` CLI is found on `PATH` or in `/Applications/Tailscale.app`. Set `DELEGATE_TAILSCALE` to override.
 
+## Delegate Live (remote desktop)
+
+The **Live** tab in the app lets you see and control any of your machines: check a long build on the desktop from your laptop, click through a failing UI test, or use your big machine from the couch.
+
+1. On the machine you want to reach, open Delegate → **Live** → turn on **Allow Delegate Live on this machine**. Tick **View only** if you only want to watch.
+2. On any other device, open **Live** and click **Connect** next to that machine.
+
+Inside the viewer, your mouse, scroll wheel and keyboard control the remote machine. The toolbar has a quality setting (Fast, Balanced or Sharp), a box for typing text onto the remote machine (handy for pasting long strings), full screen, and Disconnect. When one machine is a Mac and the other isn't, ⌘ and Ctrl are swapped, so ⌘C on a Mac viewer becomes Ctrl+C on Windows or Linux.
+
+**Safety.** Live is off on every machine until you turn it on there. It listens only on the machine's Tailscale address, so the connection is encrypted by WireGuard and never exposed to your LAN or the internet. Connecting needs your Delegate token, which is exchanged for a one-time session ticket. While anyone is connected, the shared machine shows a red banner naming the viewer, plus a system notification, and has a **Disconnect** button.
+
+**Permissions.** On macOS, allow Delegate under System Settings → Privacy & Security → **Screen Recording** (to be seen) and **Accessibility** (to be controlled). The Live tab has buttons that take you there. Because the app is ad-hoc signed, macOS may ask again after you update Delegate. Windows needs nothing extra. Linux needs an X11 (Xorg) session; Wayland-only desktops aren't supported yet.
+
+**Headless machines.** If the server runs in the background without the app open, share its screen from a terminal:
+
+```bash
+delegate live               # share this screen until Ctrl-C (add --view-only to block input)
+delegate live --list        # machines sharing right now
+```
+
+Live shows the main display only, runs at up to 60 fps (about 50 fps on a Retina Mac in Balanced), and sends nothing while the screen is still. Windows can't stream the lock screen or UAC prompts (Windows blocks that for every remote tool other than RDP).
+
 ## How it works
 
 - **Persistent workspaces, so you don't download the test suite every time.** Each project (named after its folder, or set with `-p`) has its own workspace on the server. Each run sends only what git would track (or a filtered walk if the folder isn't a git repo). Files you deleted locally are deleted remotely, but anything the job created (`node_modules`, `.venv`, `target/`, caches) stays, so installs happen once. Use `.delegateignore` (fnmatch patterns) to skip more files.
@@ -106,5 +128,5 @@ delegate discover             # list every delegate server on your tailnet
 ## Tests
 
 ```bash
-python -m unittest -v tests/test_e2e.py
+python -m unittest -v tests/test_e2e.py tests/test_live.py   # Live tests need: pip install pillow
 ```

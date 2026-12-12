@@ -42,6 +42,8 @@ def pyinstaller():
         "--add-data", f"{ROOT / 'delegate' / 'app.html'}{sep}delegate",
         "--add-data", f"{ROOT / 'delegate' / 'dashboard.html'}{sep}delegate",
         "--collect-submodules", "delegate",
+        # Delegate Live: screen capture (ImageGrab on Windows/Linux) + JPEG encoding
+        "--hidden-import", "PIL.Image", "--hidden-import", "PIL.ImageGrab", "--hidden-import", "PIL.JpegImagePlugin",
     ]
     if SYSTEM == "Darwin":
         args += ["--osx-bundle-identifier", "com.delegate.app"]
@@ -62,7 +64,10 @@ def mac():
         info = plistlib.load(f)
     info.update({"CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION,
                  "CFBundleDisplayName": "Delegate", "NSHighResolutionCapable": True,
-                 "LSMinimumSystemVersion": "11.0", "LSApplicationCategoryType": "public.app-category.developer-tools"})
+                 "LSMinimumSystemVersion": "11.0", "LSApplicationCategoryType": "public.app-category.developer-tools",
+                 # Delegate Live talks to your other machines over plain ws:// inside the (encrypted) tailnet
+                 "NSAppTransportSecurity": {"NSAllowsArbitraryLoads": True, "NSAllowsLocalNetworking": True},
+                 "NSLocalNetworkUsageDescription": "Delegate connects to your other machines for jobs and Delegate Live."})
     with open(plist, "wb") as f:
         plistlib.dump(info, f)
     # ad-hoc sign so Apple Silicon will launch it (no Developer ID needed)
