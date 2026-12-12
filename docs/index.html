@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegate: run heavy work on your most powerful machine</title>
+<meta name="description" content="Delegate runs your test suites, builds and benchmarks on your strongest computer from any device, lets Claude do the same through MCP, and includes a remote desktop. Free and open source for Windows, macOS and Linux.">
+<link rel="icon" href="icon.png">
+<link rel="canonical" href="https://aaryanbindage.github.io/delegate/">
+<meta property="og:title" content="Delegate">
+<meta property="og:description" content="Run tests and builds on your most powerful machine from any device. Remote desktop and an MCP server for Claude included.">
+<meta property="og:image" content="https://aaryanbindage.github.io/delegate/queue.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root { --bg:#0b0d12; --panel:#13161d; --panel2:#1a1e27; --line:#252b37; --text:#e8eaf0; --dim:#9098aa; --accent:#7c9cff; --violet:#a78bfa; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Ubuntu,sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  code, pre { font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size:14px; }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 24px; }
+  header { position:sticky; top:0; z-index:5; background:color-mix(in srgb,var(--bg) 85%,transparent); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  header .wrap { display:flex; align-items:center; gap:22px; height:60px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--text); font-size:17px; }
+  .brand img { width:30px; height:30px; border-radius:8px; }
+  header nav { margin-left:auto; display:flex; gap:20px; font-size:14.5px; }
+  header nav a { color:var(--dim); } header nav a:hover { color:var(--text); text-decoration:none; }
+  @media (max-width:720px) { header nav a:not(.gh) { display:none; } }
+  .hero { padding:80px 0 40px; text-align:center; }
+  .hero h1 { font-size:clamp(34px,5.4vw,60px); line-height:1.08; letter-spacing:-.025em; margin:0 auto 18px; max-width:880px; }
+  .grad { background:linear-gradient(90deg,var(--accent),var(--violet)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p.lead { font-size:clamp(17px,2vw,20px); color:var(--dim); max-width:720px; margin:0 auto 32px; }
+  .btns { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:12px 20px; border-radius:11px; font-weight:650; border:1px solid transparent; }
+  .btn.primary { background:linear-gradient(135deg,var(--accent),var(--violet)); color:#0b1020; }
+  .btn.ghost { border-color:var(--line); color:var(--text); background:var(--panel); }
+  .btn:hover { text-decoration:none; filter:brightness(1.07); }
+  .sub { color:var(--dim); font-size:13.5px; margin-top:14px; }
+  .shot { margin:46px auto 0; border-radius:14px; border:1px solid var(--line); box-shadow:0 30px 80px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.02); overflow:hidden; max-width:1040px; }
+  .shot img { display:block; width:100%; height:auto; }
+  section { padding:72px 0; border-top:1px solid var(--line); }
+  section h2 { font-size:clamp(26px,3.4vw,38px); letter-spacing:-.02em; margin:0 0 12px; }
+  section p.intro { color:var(--dim); max-width:760px; font-size:17px; margin:0 0 36px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:center; }
+  @media (max-width:860px) { .grid3, .grid2 { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; }
+  .card h3 { margin:0 0 6px; font-size:17px; }
+  .card p { margin:0; color:var(--dim); font-size:15px; }
+  .ico { font-size:22px; margin-bottom:10px; display:block; }
+  pre { background:#07080c; border:1px solid var(--line); border-radius:11px; padding:16px 18px; overflow-x:auto; margin:0; color:#d6dae3; line-height:1.55; }
+  pre .c { color:#6b7385; } pre .ok { color:var(--ok); } pre .p { color:var(--accent); }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .tab { padding:7px 13px; border-radius:9px; border:1px solid var(--line); background:var(--panel); color:var(--dim); cursor:pointer; font:inherit; font-size:14px; }
+  .tab.on { color:var(--text); border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--panel)); }
+  .pane { display:none; } .pane.on { display:block; }
+  ul.checks { list-style:none; padding:0; margin:18px 0 0; display:grid; gap:9px; }
+  ul.checks li { padding-left:26px; position:relative; color:var(--dim); }
+  ul.checks li::before { content:"✓"; position:absolute; left:2px; color:var(--ok); font-weight:700; }
+  ul.checks b { color:var(--text); font-weight:600; }
+  .imgcard { border-radius:12px; overflow:hidden; border:1px solid var(--line); }
+  .imgcard img { display:block; width:100%; height:auto; }
+  .gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:8px; }
+  @media (max-width:860px) { .gallery { grid-template-columns:1fr; } }
+  .gallery figure { margin:0; } .gallery figcaption { color:var(--dim); font-size:14px; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  td, th { text-align:left; padding:11px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:13px; text-transform:uppercase; letter-spacing:.05em; }
+  footer { border-top:1px solid var(--line); padding:34px 0 50px; color:var(--dim); font-size:14px; }
+  footer .wrap { display:flex; gap:18px; flex-wrap:wrap; justify-content:space-between; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#"><img src="icon.png" alt="">Delegate</a>
+  <nav><a href="#how">How it works</a><a href="#live">Live</a><a href="#claude">Claude &amp; MCP</a><a href="#install">Install</a><a class="gh" href="https://github.com/aaryanbindage/delegate">GitHub ↗</a></nav>
+</div></header>
+
+<div class="wrap hero">
+  <h1>Run heavy work on your <span class="grad">most powerful machine</span>, from any device.</h1>
+  <p class="lead">Pick your strongest computer once. From then on, test suites, builds and benchmarks started on your laptop, work PC or phone run there, and the output streams back. No switching devices, no re-downloading the test suite.</p>
+  <div class="btns">
+    <a class="btn primary" id="dl" href="https://github.com/aaryanbindage/delegate/releases/latest">⬇ Download Delegate</a>
+    <a class="btn ghost" href="#install">Other ways to install</a>
+  </div>
+  <div class="sub" id="dlsub">Free and open source (MIT) · Windows · macOS · Linux</div>
+  <div class="shot"><img src="queue.png" alt="The Delegate app showing a queue of jobs from several devices and the output of a test run" width="1600" height="822"></div>
+</div>
+
+<section id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="intro">Delegate is a job queue that lives on your best machine. Every one of your devices can add to it.</p>
+  <div class="grid3">
+    <div class="card"><span class="ico">⚡</span><h3>Choose the server</h3><p>Install Delegate everywhere. Each device benchmarks itself, and the Machines tab tells you which one is fastest. Make that the server.</p></div>
+    <div class="card"><span class="ico">📤</span><h3>Send jobs from anywhere</h3><p>Pick a project folder and a command. Only files git would track are sent. Installed dependencies stay on the server, so only the first run is slow.</p></div>
+    <div class="card"><span class="ico">📺</span><h3>Watch it come back</h3><p>Output streams live, the exit code comes back, and result files (coverage reports, binaries) can be downloaded with one click.</p></div>
+  </div>
+  <div class="grid2" style="margin-top:40px">
+<pre><span class="c">laptop$</span> delegate run -- npm test
+<span class="c">packed 214 files (380 KB) from ~/code/app
+queued job 3fa91c
+[delegate] running on desktop: npm test</span>
+ <span class="ok">✓</span> 412 tests passed
+<span class="ok">● job 3fa91c succeeded</span></pre>
+    <ul class="checks" style="margin:0">
+      <li><b>One queue for every device.</b> Jobs run by priority, and two jobs for the same project never collide.</li>
+      <li><b>Persistent workspaces.</b> <code>node_modules</code>, <code>.venv</code> and <code>target/</code> survive between runs.</li>
+      <li><b>Tailscale built in.</b> Works from anywhere without opening ports, and nothing is exposed to the internet.</li>
+      <li><b>App or terminal.</b> The desktop app and the <code>delegate</code> command are the same program.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="live"><div class="wrap">
+  <h2>Delegate Live: your other screens, one tab away</h2>
+  <p class="intro">Open any of your machines as a remote desktop right inside the app. Check on a long build, click through a failing UI test, or use the big machine from the couch.</p>
+  <div class="grid2">
+    <div class="imgcard"><img src="viewer.png" alt="Delegate Live showing a Windows PC's screen inside the app" loading="lazy" width="1600" height="822"></div>
+    <ul class="checks">
+      <li><b>Up to 60 fps</b>, and nothing is sent while the screen is still.</li>
+      <li><b>Mouse, scroll and keyboard</b>, with ⌘ and Ctrl swapped automatically between Mac and PC.</li>
+      <li><b>Off until you turn it on</b> on each machine. A view-only mode is available.</li>
+      <li><b>Encrypted over Tailscale</b>, and only your own devices (holding your Delegate token) can connect.</li>
+      <li><b>Always visible:</b> the shared machine shows who is connected, with a Disconnect button.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="claude"><div class="wrap">
+  <h2>Let Claude use your big machine</h2>
+  <p class="intro">Delegate includes an MCP server. Claude Code, Codex, Claude Desktop, Cursor and any other MCP client can run your test suite on your strongest computer and read the results back, while your laptop stays cool.</p>
+  <div class="grid2">
+    <div>
+      <div class="tabs" data-tabs="mcp">
+        <button class="tab on" data-p="cc">Claude Code</button><button class="tab" data-p="codex">Codex</button><button class="tab" data-p="desk">Claude Desktop</button><button class="tab" data-p="any">Any MCP client</button>
+      </div>
+      <div class="pane on" data-pane="cc"><pre>/plugin marketplace add aaryanbindage/delegate
+/plugin install delegate@delegate</pre></div>
+      <div class="pane" data-pane="codex"><pre>codex plugin marketplace add aaryanbindage/delegate</pre></div>
+      <div class="pane" data-pane="desk"><pre><span class="c"># download delegate.mcpb from the latest release
+# and double-click it to install</span></pre></div>
+      <div class="pane" data-pane="any"><pre>{
+  "mcpServers": {
+    "delegate": { "command": "uvx", "args": ["--from", "delegate-queue", "delegate", "mcp"] }
+  }
+}</pre></div>
+    </div>
+    <ul class="checks">
+      <li><b>delegate_run</b> syncs the project, runs the command and returns the exit code and output.</li>
+      <li><b>delegate_wait / delegate_status</b> handle long jobs without blocking the agent.</li>
+      <li><b>delegate_pull</b> brings result files back.</li>
+      <li><b>delegate_machines</b> shows the user's machines ranked by speed.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Install</h2>
+  <p class="intro">Install Delegate on every machine you use, then open it and choose <i>“This is my most powerful machine”</i> on the strongest one. On the others, paste the token it shows.</p>
+  <div class="tabs" data-tabs="inst">
+    <button class="tab on" data-p="app">Desktop app</button><button class="tab" data-p="brew">Homebrew</button><button class="tab" data-p="win">winget / Scoop</button><button class="tab" data-p="cli">Command line only</button>
+  </div>
+  <div class="pane on" data-pane="app">
+    <table>
+      <tr><th>Platform</th><th>Download</th></tr>
+      <tr><td>macOS (Apple Silicon)</td><td><a data-asset="macos-arm64.dmg" href="https://github.com/aaryanbindage/delegate/releases/latest">Delegate-macos-arm64.dmg</a></td></tr>
+      <tr><td>Windows</td><td><a data-asset="windows-x64-setup.exe" href="https://github.com/aaryanbindage/delegate/releases/latest">Installer (.exe)</a> · <a data-asset="windows-x64-portable.zip" href="https://github.com/aaryanbindage/delegate/releases/latest">Portable (.zip)</a></td></tr>
+      <tr><td>Linux (x86-64)</td><td><a data-asset="linux-x86_64.AppImage" href="https://github.com/aaryanbindage/delegate/releases/latest">AppImage</a> · <a data-asset="linux-x86_64.tar.gz" href="https://github.com/aaryanbindage/delegate/releases/latest">.tar.gz</a></td></tr>
+    </table>
+    <p class="sub" style="text-align:left">The builds aren't code-signed yet. On macOS, if it says the app is damaged, run <code>xattr -dr com.apple.quarantine /Applications/Delegate.app</code>. On Windows, click <i>More info → Run anyway</i>.</p>
+  </div>
+  <div class="pane" data-pane="brew"><pre>brew install --cask aaryanbindage/tap/delegate</pre></div>
+  <div class="pane" data-pane="win"><pre>winget install aaryanbindage.Delegate
+
+<span class="c"># or with Scoop</span>
+scoop bucket add delegate https://github.com/aaryanbindage/scoop-delegate
+scoop install delegate</pre></div>
+  <div class="pane" data-pane="cli"><pre><span class="c"># any OS with Python 3.8+ (no dependencies)</span>
+pipx install delegate-queue        <span class="c"># or: uv tool install delegate-queue</span>
+delegate setup                     <span class="c"># installs Tailscale, then makes this a server or a device</span></pre></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>A closer look</h2>
+  <div class="gallery">
+    <figure><div class="imgcard"><img src="run.png" alt="Run tab" loading="lazy"></div><figcaption>Run: choose a folder and a command.</figcaption></figure>
+    <figure><div class="imgcard"><img src="machines.png" alt="Machines tab" loading="lazy"></div><figcaption>Machines: every device, ranked by benchmark.</figcaption></figure>
+    <figure><div class="imgcard"><img src="live.png" alt="Live tab" loading="lazy"></div><figcaption>Live: connect to any machine that's sharing.</figcaption></figure>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <span>Delegate · MIT licensed · made by <a href="https://github.com/aaryanbindage">aaryanbindage</a></span>
+  <span><a href="https://github.com/aaryanbindage/delegate">Source</a> · <a href="https://github.com/aaryanbindage/delegate/releases">Releases</a> · <a href="https://pypi.org/project/delegate-queue/">PyPI</a> · <a href="https://github.com/aaryanbindage/delegate/issues">Issues</a></span>
+</div></footer>
+
+<script>
+document.querySelectorAll("[data-tabs]").forEach(g => g.addEventListener("click", e => {
+  const b = e.target.closest(".tab"); if (!b) return;
+  const sec = g.parentElement;
+  g.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t === b));
+  sec.querySelectorAll(":scope > .pane").forEach(p => p.classList.toggle("on", p.dataset.pane === b.dataset.p));
+}));
+// Direct download links from the latest release; the main button picks this visitor's OS.
+fetch("https://api.github.com/repos/aaryanbindage/delegate/releases/latest").then(r => r.json()).then(rel => {
+  const find = suf => (rel.assets || []).find(a => a.name.endsWith(suf));
+  document.querySelectorAll("[data-asset]").forEach(a => { const x = find(a.dataset.asset); if (x) { a.href = x.browser_download_url; a.textContent = x.name; } });
+  const ua = navigator.userAgent, plat = /Windows/.test(ua) ? ["windows-x64-setup.exe", "Windows"] : /Mac/.test(ua) ? ["macos-arm64.dmg", "macOS"] : /Linux|X11/.test(ua) && !/Android/.test(ua) ? ["linux-x86_64.AppImage", "Linux"] : null;
+  const x = plat && find(plat[0]);
+  if (x) { document.getElementById("dl").href = x.browser_download_url; document.getElementById("dl").textContent = `⬇ Download for ${plat[1]}`;
+           document.getElementById("dlsub").textContent = `${rel.tag_name} · ${(x.size / 1048576).toFixed(0)} MB · free and open source (MIT)`; }
+}).catch(() => {});
+</script>
+</body>
+</html>

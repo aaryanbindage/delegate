@@ -1,0 +1,17 @@
+{
+  "name": "delegate",
+  "version": "0.3.1",
+  "description": "Run tests, builds and other heavy commands on your most powerful machine from any device. Claude queues the job, the project syncs over, and the output comes back.",
+  "author": { "name": "aaryanbindage", "url": "https://github.com/aaryanbindage" },
+  "homepage": "https://aaryanbindage.github.io/delegate/",
+  "repository": "https://github.com/aaryanbindage/delegate",
+  "license": "MIT",
+  "keywords": ["queue", "tests", "build", "remote", "offload", "tailscale", "mcp", "remote-desktop"],
+  "mcpServers": {
+    "delegate": {
+      "command": "python3",
+      "args": ["-m", "delegate", "mcp"],
+      "env": { "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}" }
+    }
+  }
+}

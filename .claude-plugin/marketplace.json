@@ -1,0 +1,16 @@
+{
+  "name": "delegate",
+  "owner": { "name": "aaryanbindage", "url": "https://github.com/aaryanbindage" },
+  "metadata": {
+    "description": "Delegate: run heavy work on your most powerful machine, from Claude Code on any device."
+  },
+  "plugins": [
+    {
+      "name": "delegate",
+      "source": "./",
+      "description": "Claude runs your test suites, builds and benchmarks on your strongest machine and reads the results back.",
+      "category": "development",
+      "tags": ["tests", "build", "queue", "remote", "offload"]
+    }
+  ]
+}

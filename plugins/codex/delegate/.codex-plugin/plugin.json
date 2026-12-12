@@ -1,0 +1,24 @@
+{
+  "name": "delegate",
+  "version": "0.3.1",
+  "description": "Run tests, builds and other heavy commands on your most powerful machine. Codex queues the job, the project syncs over, and the output comes back.",
+  "author": { "name": "aaryanbindage", "url": "https://github.com/aaryanbindage" },
+  "homepage": "https://aaryanbindage.github.io/delegate/",
+  "repository": "https://github.com/aaryanbindage/delegate",
+  "license": "MIT",
+  "keywords": ["queue", "tests", "build", "remote", "offload", "tailscale"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Delegate",
+    "shortDescription": "Run heavy commands on your strongest machine",
+    "developerName": "aaryanbindage",
+    "category": "Coding",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://aaryanbindage.github.io/delegate/",
+    "defaultPrompt": ["Run the test suite on my desktop", "What's in my Delegate queue?"],
+    "brandColor": "#7C9CFF",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  }
+}

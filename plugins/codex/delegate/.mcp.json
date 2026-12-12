@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "delegate": {
+      "command": "uvx",
+      "args": ["--from", "delegate-queue", "delegate", "mcp"]
+    }
+  }
+}

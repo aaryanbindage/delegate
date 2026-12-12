@@ -43,6 +43,14 @@ def load_or_create_token():
     return tok
 
 
+def _tilde(path):
+    """~/... for paths under the home folder: shorter, and doesn't print the username into job logs."""
+    try:
+        return "~/" + Path(path).resolve().relative_to(Path.home().resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def safe_project(name):
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", name or "default").strip(".-")
     return name[:80] or "default"
@@ -249,7 +257,7 @@ class Worker:
             if upload.exists():
                 n, removed = sync_workspace(ws, upload, manifest)
                 upload.unlink(missing_ok=True)
-                say(f"synced {n} files ({removed} removed) into {ws}")
+                say(f"synced {n} files ({removed} removed) into {_tilde(ws)}")
             say(f"running on {socket.gethostname()}: {job['cmd']}")
 
             env = os.environ.copy()

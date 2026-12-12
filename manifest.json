@@ -1,0 +1,53 @@
+{
+  "manifest_version": "0.3",
+  "name": "delegate",
+  "display_name": "Delegate",
+  "version": "0.3.1",
+  "description": "Run tests, builds and other heavy commands on your most powerful machine from any device.",
+  "long_description": "Delegate lets Claude run slow or resource-hungry commands on your strongest computer instead of the one you're on. Your project folder syncs over (only git-tracked files; installed dependencies stay on that machine between runs), the command runs in a queue shared by all your devices, and the output and exit code come back. Works over Tailscale from anywhere. Install the Delegate app (or `pipx install delegate-queue`) on each machine first.",
+  "author": { "name": "aaryanbindage", "url": "https://github.com/aaryanbindage" },
+  "homepage": "https://aaryanbindage.github.io/delegate/",
+  "repository": { "type": "git", "url": "https://github.com/aaryanbindage/delegate" },
+  "documentation": "https://github.com/aaryanbindage/delegate#readme",
+  "support": "https://github.com/aaryanbindage/delegate/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": ["tests", "build", "queue", "remote", "offload", "tailscale"],
+  "server": {
+    "type": "python",
+    "entry_point": "server/main.py",
+    "mcp_config": {
+      "command": "python3",
+      "args": ["${__dirname}/server/main.py"],
+      "env": {
+        "DELEGATE_SERVER": "${user_config.server_url}",
+        "DELEGATE_TOKEN": "${user_config.token}"
+      }
+    }
+  },
+  "user_config": {
+    "server_url": {
+      "type": "string",
+      "title": "Server URL (optional)",
+      "description": "Leave empty to use the server this computer is already connected to with the Delegate app. Otherwise e.g. http://desktop.tailnet.ts.net:7979",
+      "required": false
+    },
+    "token": {
+      "type": "string",
+      "title": "Server token (optional)",
+      "description": "Only needed with a Server URL. Shown in the Delegate app's Settings on your server.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "tools": [
+    { "name": "delegate_run", "description": "Run a command on your most powerful machine and return its output" },
+    { "name": "delegate_status", "description": "Status and output of a job" },
+    { "name": "delegate_wait", "description": "Wait for a job to finish" },
+    { "name": "delegate_jobs", "description": "Recent jobs from all your devices" },
+    { "name": "delegate_cancel", "description": "Dequeue or stop a job" },
+    { "name": "delegate_pull", "description": "Download a job's result files" },
+    { "name": "delegate_machines", "description": "Your machines, ranked by benchmark" }
+  ],
+  "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "python": ">=3.8" } }
+}

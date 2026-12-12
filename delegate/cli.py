@@ -221,6 +221,11 @@ def cmd_live(a):
         host.stop()
 
 
+def cmd_mcp(a):
+    from .mcp import serve
+    serve()
+
+
 def cmd_run(a):
     cl = Client()
     cmd = a.command
@@ -390,6 +395,9 @@ def main(argv=None):
     s.add_argument("--port", type=int, default=None, help="port to listen on (default 7980)")
     s.add_argument("--list", action="store_true", help="list machines that are sharing right now")
     s.set_defaults(fn=cmd_live)
+
+    s = sub.add_parser("mcp", help="MCP server (stdio) so Claude and other agents can queue jobs")
+    s.set_defaults(fn=cmd_mcp)
 
     s = sub.add_parser("run", help="queue a command (ships the current folder)",
                        usage="delegate run [options] -- <command...>")

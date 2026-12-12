@@ -1,4 +1,16 @@
+<p align="center"><img src="https://raw.githubusercontent.com/aaryanbindage/delegate/main/icon.png" width="96" alt="Delegate"></p>
+
 # delegate
+
+<!-- mcp-name: io.github.aaryanbindage/delegate -->
+
+[![build](https://github.com/aaryanbindage/delegate/actions/workflows/build.yml/badge.svg)](https://github.com/aaryanbindage/delegate/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/aaryanbindage/delegate)](https://github.com/aaryanbindage/delegate/releases/latest)
+[![PyPI](https://img.shields.io/pypi/v/delegate-queue)](https://pypi.org/project/delegate-queue/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+
+[**Website**](https://aaryanbindage.github.io/delegate/) · [**Download**](https://github.com/aaryanbindage/delegate/releases/latest) · [Use it from Claude](#use-it-from-claude-codex-and-other-agents-mcp) · [Delegate Live](#delegate-live-remote-desktop)
 
 Run heavy work (test suites, builds, benchmarks) on your **most powerful machine** from **any of your devices**, without switching devices or setting anything up again.
 
@@ -16,7 +28,13 @@ Your current folder goes to the big machine, the command runs there, and the out
 
 ## Desktop app (Windows, macOS, Linux)
 
-Download from [**Releases**](https://github.com/aaryanbindage/delegate/releases/latest):
+Download from [**Releases**](https://github.com/aaryanbindage/delegate/releases/latest), or use a package manager:
+
+```bash
+brew install --cask aaryanbindage/tap/delegate     # macOS (Homebrew)
+winget install aaryanbindage.Delegate              # Windows (winget)
+scoop bucket add delegate https://github.com/aaryanbindage/scoop-delegate && scoop install delegate   # Windows (Scoop)
+```
 
 | | |
 |---|---|
@@ -35,7 +53,7 @@ The app is also the CLI: `Delegate run -- npm test` works, and **Settings → In
 
 > The builds aren't code-signed yet. **macOS:** right-click Delegate.app → Open the first time, or run `xattr -dr com.apple.quarantine /Applications/Delegate.app`. **Windows:** SmartScreen → More info → Run anyway.
 
-To build locally: `pip install pyinstaller pillow pywebview` (add `[qt]` on Linux), then `python packaging/build.py`. CI builds all three on every push, and tagging `v*` publishes a release.
+To build locally: `pip install pyinstaller pillow pywebview` (add `[qt]` on Linux), then `python packaging/build.py`. CI builds all three on every push. Tagging `v*` publishes a GitHub release (apps, `delegate.mcpb`), the PyPI package, and the MCP Registry entry.
 
 ## Install the CLI only
 
@@ -47,7 +65,40 @@ curl -fsSL https://raw.githubusercontent.com/aaryanbindage/delegate/main/install
 
 It installs Delegate, then installs **Tailscale** if it's missing and signs you in. It then asks whether this machine is your **server** (the powerful one) or a **device**. Devices find the server on your tailnet by themselves; you only paste the token once.
 
-On Windows, or for a manual install: `pip install git+https://github.com/aaryanbindage/delegate.git` and then `delegate setup`. You need Python 3.8+, and Delegate has no other dependencies.
+On Windows, or for a manual install: `pipx install delegate-queue` (or `uv tool install delegate-queue`, or `pip install delegate-queue`) and then `delegate setup`. The package is called `delegate-queue` on PyPI; the command is `delegate`. You need Python 3.8+, and Delegate has no other dependencies.
+
+## Use it from Claude, Codex and other agents (MCP)
+
+Delegate includes an MCP server, so your coding agent can run the test suite on your most powerful machine and read the result, instead of grinding your laptop.
+
+**Claude Code** (plugin, runs straight from the repo with your system `python3`):
+
+```
+/plugin marketplace add aaryanbindage/delegate
+/plugin install delegate@delegate
+```
+
+**Codex:** `codex plugin marketplace add aaryanbindage/delegate`
+
+**Claude Desktop:** download `delegate.mcpb` from the [latest release](https://github.com/aaryanbindage/delegate/releases/latest) and double-click it.
+
+**Any MCP client** (Cursor, Windsurf, VS Code, ...):
+
+```json
+{ "mcpServers": { "delegate": { "command": "uvx", "args": ["--from", "delegate-queue", "delegate", "mcp"] } } }
+```
+
+The MCP server uses this device's Delegate connection (set it up with the app or `delegate setup` first). Its tools:
+
+| Tool | What it does |
+|---|---|
+| `delegate_run` | Sync the folder to the server, run a command there, and return the exit code and output (or `wait: false` to return at once) |
+| `delegate_wait`, `delegate_status` | Wait for a job, or check on it |
+| `delegate_jobs`, `delegate_cancel` | Show the queue; dequeue or stop a job |
+| `delegate_pull` | Download a finished job's result files |
+| `delegate_machines` | Your machines ranked by benchmark, and which is the server |
+
+Delegate is also listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.aaryanbindage/delegate`.
 
 ## Choosing the server
 
@@ -128,5 +179,5 @@ Live shows the main display only, runs at up to 60 fps (about 50 fps on a Retina
 ## Tests
 
 ```bash
-python -m unittest -v tests/test_e2e.py tests/test_live.py   # Live tests need: pip install pillow
+python -m unittest -v tests/test_e2e.py tests/test_live.py tests/test_mcp.py   # Live tests need: pip install pillow
 ```
